@@ -8,7 +8,12 @@ Speak-to-Structure turns a spoken (or free-text) description of a business need 
 
 ## Try the demo
 
-The demo is a single HTML file with no dependencies: download [`demo/index.html`](demo/index.html) and open it in Chrome or Edge.
+The demo is a single HTML file with no dependencies. Open it in **Chrome or Edge** from a web address: browsers block the microphone on a file opened from disk (`file://`), so voice input only works when the page is served.
+
+- **Easiest:** the GitHub Pages version (link below once enabled).
+- **Locally:** in the repo folder, run `python -m http.server 8000` and open http://localhost:8000/demo/.
+
+Typing and the built-in examples work everywhere, even from a downloaded file.
 
 1. Pick an example (**New request**, **Same as…, but 40**, **Exactly the same as…**), type your own, or click **🎙 Dictate** (voice uses your browser's built-in speech recognition). You can also start from a past request in the picker.
 2. Click **Analyse**: fields are extracted, ranked for review and checked.

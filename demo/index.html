@@ -626,9 +626,12 @@ $('submit').onclick=()=>{
   const SR=window.SpeechRecognition||window.webkitSpeechRecognition;if(!SR)return;
   const rec=new SR();rec.lang='en-GB';rec.continuous=true;rec.interimResults=true;
   rec.onresult=ev=>{let fin='',part='';for(let i=ev.resultIndex;i<ev.results.length;i++){const r=ev.results[i];if(r.isFinal)fin+=r[0].transcript;else part+=r[0].transcript}if(fin)base=(base+' '+fin).trim();$('tx').value=(base+' '+part).trim()};
-  rec.onend=()=>setOn(false);rec.onerror=()=>setOn(false);
+  const say=m=>{$('engine').textContent=m};
+  const ERR={'not-allowed':location.protocol==='file:'?'Microphone blocked: browsers do not allow voice input on a file opened from your disk. Open the demo from a web address (GitHub Pages or a local server, see the README).':'Microphone blocked: allow it in the address bar (lock icon → Microphone → Allow), then try again.','service-not-allowed':'Voice input is disabled in this browser. Use Chrome or Edge.','network':'Voice input needs an internet connection (the browser sends the audio to its speech service).','no-speech':'No speech heard. Click Dictate and speak.','audio-capture':'No microphone found.'};
+  rec.onend=()=>setOn(false);rec.onerror=ev=>{setOn(false);say(ERR[ev.error]||('Voice input error: '+ev.error))};
   mic.hidden=false;
-  mic.onclick=()=>{if(on){rec.stop();return}base=$('tx').value.trim();try{rec.start();setOn(true)}catch(e){}};
+  if(location.protocol==='file:')say('Note: voice input usually does not work on a file opened from your disk. Typing and the examples work.');
+  mic.onclick=()=>{if(on){rec.stop();return}base=$('tx').value.trim();try{rec.start();setOn(true);say('Listening… speak, then click Stop.')}catch(e){say('Voice input could not start: '+e.message)}};
 })();
 
 /* ---------- Restore after reload ---------- */
