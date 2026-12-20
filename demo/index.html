@@ -623,7 +623,9 @@ $('submit').onclick=()=>{
     mic.onclick=()=>{if(on){d.stop().catch(()=>{});return}base=$('tx').value.trim();d.start().catch(e=>{if(String(e?.code||e?.message).includes('not_granted'))mic.hidden=true})};
     return;
   }
-  const SR=window.SpeechRecognition||window.webkitSpeechRecognition;if(!SR)return;
+  const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+  const isBrave=!!(navigator.brave&&await navigator.brave.isBrave?.().catch(()=>false));
+  if(!SR||isBrave){mic.hidden=false;mic.onclick=()=>{$('engine').textContent=isBrave?'Brave does not provide the speech recognition service that Chrome and Edge use, so voice input cannot work here. Open this page in Chrome or Edge, or type your need. (The self-hosted version will use Whisper and work in any browser.)':'This browser has no built-in speech recognition. Use Chrome or Edge, or type your need.'};return}
   const rec=new SR();rec.lang='en-GB';rec.continuous=true;rec.interimResults=true;
   rec.onresult=ev=>{let fin='',part='';for(let i=ev.resultIndex;i<ev.results.length;i++){const r=ev.results[i];if(r.isFinal)fin+=r[0].transcript;else part+=r[0].transcript}if(fin)base=(base+' '+fin).trim();$('tx').value=(base+' '+part).trim()};
   const say=m=>{$('engine').textContent=m};
