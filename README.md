@@ -4,7 +4,21 @@
 
 Speak-to-Structure turns a spoken (or free-text) description of a business need into a **structured, checked and ranked business form**, then into an **action** — for example, a shortlist of suppliers able to deliver. The person stays in charge: validation is always a deliberate human act.
 
-> Status: early stage. A clickable prototype of the procurement case exists; the self-hosted engine (Whisper + local LLM) is being built in the open. Star or watch the repo to follow along.
+> Status: early stage. A working demo of the procurement case is in [`demo/`](demo/); the self-hosted engine (Whisper + local LLM) is being built in the open. Star or watch the repo to follow along.
+
+## Try the demo
+
+The demo is a single HTML file with no dependencies: download [`demo/index.html`](demo/index.html) and open it in Chrome or Edge.
+
+1. Click **Load example** (or **🎙 Dictate**: voice uses your browser's built-in speech recognition).
+2. Click **Analyse**: fields are extracted, ranked for review and checked.
+3. Play with the controls in the header:
+   - **Commit / Explore**: validate, or brainstorm with the agent first.
+   - **Permissive / Strict**: watch auto-acceptance disappear and certifications become eliminatory.
+   - **Assist dial (Quiet / Balanced / Proactive)**: see the Coherence Agent go silent or become talkative. Dismiss any alert with a reason; it lands in the audit trail.
+4. Confirm the exact fields and submit.
+
+Standalone, the demo uses deterministic local rules for extraction and coherence checks. Plugged into an LLM (Claude today, Ollama in the self-hosted version), extraction becomes free-form and the agent can run a full coherence review and answer questions in Explore mode. Supplier and budget data are fictional.
 
 ---
 
@@ -99,8 +113,8 @@ The heart of the project is the **annotated schema**: each field declares its po
 
 ## Roadmap
 
-- [x] Clickable prototype of the procurement case
-- [ ] English prototype with the Coherence Agent (Commit / Explore modes, Assist Dial)
+- [x] Clickable prototype of the procurement case (`demo/`)
+- [x] English demo with the Coherence Agent (Commit / Explore modes, Assist Dial, alert dismissal)
 - [ ] Annotated schema format (JSON Schema + policy annotations)
 - [ ] Backend: faster-whisper + Ollama, No-Invention Rule enforced server-side
 - [ ] `docker compose up` quick start

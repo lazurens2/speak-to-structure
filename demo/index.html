@@ -1,0 +1,547 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Speak-to-Structure demo</title>
+<meta name="claude:search" content="Speak-to-Structure demo: dictate a purchase request and the system extracts typed fields with a confidence score and the exact words behind each value. The review screen reorders itself, a Coherence Agent reads the whole form, flags inconsistencies and makes proposals, with an Assist Dial, alert snoozing and Commit or Explore modes. Includes budget and lead-time checks, a supplier shortlist and an audit trail. Similar to an intelligent form or an intake-to-procure tool.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0b0b0b);--ink:light-dark(#0b0b0b,#f2f2f2);--mute:light-dark(#5c5c5c,#a3a3a3);--line:light-dark(#e4e4e4,#262626);--card:light-dark(#fafafa,#141414);--mint:#b8f5d0;--err:light-dark(#c4320a,#ff8a65);--warn:light-dark(#9a5b00,#ffc266);--ok:light-dark(#0f7a43,#7ee2a8);--sug:light-dark(#3b4fd1,#a5b4ff)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Space Grotesk",Inter,sans-serif;line-height:1.05;margin:0}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:3px solid var(--ok);outline-offset:2px}
+.wrap{max-width:1240px;margin:0 auto;padding:0 20px}
+.small{font-size:13px;color:var(--mute)}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+header{background:var(--mint);color:#0b0b0b;padding:28px 0 22px}
+header h1{font-size:clamp(32px,5vw,48px)}
+header p{margin:10px 0 0;max-width:64ch}
+.ctl{display:flex;flex-wrap:wrap;gap:10px 18px;margin-top:16px;align-items:center}
+.ctl>div{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.seg{display:inline-flex;border:2px solid #0b0b0b;border-radius:999px;overflow:hidden}
+.seg button{border:0;background:transparent;padding:6px 12px;min-height:40px;color:#0b0b0b}
+.seg button[aria-pressed=true]{background:#0b0b0b;color:var(--mint)}
+</style>
+<header>
+  <div class="wrap">
+    <h1>Say what you need. Validate what matters.</h1>
+    <p>Speak-to-Structure demo for a purchasing department: your dictation becomes a pre-filled purchase request, reviewed by priority, checked by a Coherence Agent and turned into a supplier shortlist.</p>
+    <div class="ctl">
+      <div><span>Mode</span><div class="seg" role="group" aria-label="Mode"><button data-mode="commit" aria-pressed="true">Commit</button><button data-mode="explore" aria-pressed="false">Explore</button></div></div>
+      <div><span>Control profile</span><div class="seg" role="group" aria-label="Control profile"><button data-prof="perm" aria-pressed="true">Permissive</button><button data-prof="strict" aria-pressed="false">Strict</button></div></div>
+      <div><span>Assist dial</span><div class="seg" role="group" aria-label="Assist dial"><button data-dial="quiet" aria-pressed="false">Quiet</button><button data-dial="balanced" aria-pressed="true">Balanced</button><button data-dial="proactive" aria-pressed="false">Proactive</button></div></div>
+    </div>
+  </div>
+</header>
+
+<style>
+main{padding:24px 0 48px}
+.grid{display:grid;gap:24px;grid-template-columns:minmax(0,1fr)}
+@media(min-width:1000px){.grid{grid-template-columns:minmax(0,5fr) minmax(0,7fr)}.left{position:sticky;top:16px;align-self:start}}
+.panel{border:1px solid var(--line);border-radius:14px;padding:18px;background:var(--card)}
+.panel h2{font-size:22px;margin-bottom:12px}
+textarea{width:100%;min-height:170px;border:1px solid var(--line);border-radius:10px;padding:12px;background:var(--bg);font-size:16px;resize:vertical}
+.row{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px;align-items:center}
+.btn{min-height:44px;padding:0 16px;border-radius:10px;border:2px solid var(--ink);background:transparent}
+.btn.main{background:var(--ink);color:var(--bg)}
+.btn.sm{min-height:36px;padding:0 10px;font-size:14px;border-width:1px}
+.btn:disabled{opacity:.4;cursor:not-allowed}
+#mic[data-on=true]{background:var(--err);border-color:var(--err);color:#fff}
+#tview{margin-top:12px;padding:12px;border-radius:10px;border:1px dashed var(--line);font-size:15px;white-space:pre-wrap}
+#tview:empty{display:none}
+mark{background:light-dark(#e3fbec,#1e3a2a);color:inherit;border-radius:3px;padding:0 2px}
+mark.on{background:var(--mint);color:#0b0b0b;outline:2px solid #0b0b0b}
+#engine{margin-top:10px}
+</style>
+<main>
+<div class="wrap grid">
+  <section class="left">
+    <div class="panel">
+      <h2>1 · Speak</h2>
+      <label for="tx" class="small">Use the mic button or type your need.</label>
+      <textarea id="tx" placeholder="I need…"></textarea>
+      <div class="row">
+        <button class="btn" id="mic" hidden data-on="false">🎙 Dictate</button>
+        <button class="btn" id="ex">Load example</button>
+        <button class="btn main" id="go">Analyse</button>
+      </div>
+      <div id="engine" class="small"></div>
+      <div id="tview" aria-label="Dictation with sources highlighted"></div>
+    </div>
+
+<style>
+#agent{margin-top:24px}
+#agent h2{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.al{border:1px solid var(--line);border-left:4px solid var(--line);border-radius:10px;padding:10px 12px;margin-bottom:10px;background:var(--bg)}
+.al.error{border-left-color:var(--err)}.al.warning{border-left-color:var(--warn)}.al.suggestion{border-left-color:var(--sug)}
+.al .sev{font-size:12px;font-weight:600;text-transform:capitalize}
+.al.error .sev{color:var(--err)}.al.warning .sev{color:var(--warn)}.al.suggestion .sev{color:var(--sug)}
+.al p{margin:4px 0;font-size:15px}
+.al .prop{font-size:14px;color:var(--mute)}
+.snz{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+.snz input{flex:1 1 160px;min-height:36px;border:1px solid var(--line);border-radius:8px;padding:0 8px;background:var(--card);font-size:16px}
+#hidden{margin-top:6px}
+#explore{margin-top:16px;border-top:1px solid var(--line);padding-top:14px}
+#explore textarea{min-height:80px}
+#answer{white-space:pre-wrap;font-size:15px;margin-top:10px}
+</style>
+    <div class="panel" id="agent" aria-live="polite">
+      <h2>Coherence Agent <span class="small" id="dialLab"></span></h2>
+      <p class="small" id="agentIntro">Reads the whole form, looks for inconsistencies and makes proposals. It never fills a value for you.</p>
+      <div id="alerts"><p class="small">Waiting for a request to read.</p></div>
+      <div class="row"><button class="btn sm" id="deep" hidden>Ask for a full coherence review</button></div>
+      <div id="hidden" class="small"></div>
+      <div id="explore" hidden>
+        <h3 style="font-size:17px;margin-bottom:6px">Think out loud with the agent</h3>
+        <label for="q" class="small">Explore mode: you are not ready to validate. Ask, compare, simulate.</label>
+        <textarea id="q" placeholder="What if I split the order in two? Is 50k realistic for this spec?"></textarea>
+        <div class="row"><button class="btn" id="ask">Ask the agent</button></div>
+        <div id="answer"></div>
+      </div>
+    </div>
+  </section>
+
+<style>
+.prog{display:flex;flex-wrap:wrap;gap:16px;align-items:baseline;margin-bottom:14px}
+.prog b{font-family:"Space Grotesk";font-size:34px;line-height:1}
+.bar{height:8px;background:var(--line);border-radius:99px;overflow:hidden;margin-bottom:18px}
+.bar i{display:block;height:100%;background:var(--ok);width:0;transition:width .3s}
+.grp{margin-top:18px}
+.grp h3{font-size:17px;margin-bottom:8px;display:flex;gap:8px;align-items:center}
+.cnt{font:600 12px Inter;border-radius:99px;padding:2px 8px;background:var(--line)}
+.f{border:1px solid var(--line);border-left:4px solid var(--line);border-radius:10px;padding:12px;margin-bottom:10px;background:var(--bg)}
+.f.err{border-left-color:var(--err)}.f.todo{border-left-color:var(--warn)}.f.ok{border-left-color:var(--ok)}
+.fh{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center;margin-bottom:8px}
+.fh strong{font-weight:600}
+.tag{font-size:12px;border:1px solid var(--line);border-radius:99px;padding:1px 8px;color:var(--mute)}
+.tag.ex{border-color:var(--ink);color:var(--ink)}
+.conf{font-size:12px;font-weight:600}
+.fi{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.fi input,.fi select{flex:1 1 220px;min-height:44px;border:1px solid var(--line);border-radius:8px;padding:0 10px;background:var(--card);font-size:16px}
+.chk{display:inline-flex;gap:6px;align-items:center;min-height:44px;padding:0 10px;border:1px solid var(--line);border-radius:8px}
+.chk input{width:20px;height:20px}
+.src{border:0;background:none;padding:6px 0;color:var(--mute);text-decoration:underline;text-align:left;font-size:14px}
+.msg{font-size:14px;margin-top:6px}
+.msg.e{color:var(--err)}.msg.w{color:var(--warn)}.msg.i{color:var(--mute)}
+details summary{cursor:pointer;min-height:44px;display:flex;align-items:center;font-family:"Space Grotesk";font-weight:700}
+.empty{color:var(--mute);padding:30px 0}
+</style>
+  <section class="panel" aria-live="polite">
+    <h2>2 · Review</h2>
+    <div id="review"><p class="empty">Load the example or dictate a need, then press Analyse. Fields appear here, ranked by what deserves your attention.</p></div>
+  </section>
+</div>
+
+<style>
+.below{display:grid;gap:24px;grid-template-columns:minmax(0,1fr);margin-top:24px}
+@media(min-width:1000px){.below{grid-template-columns:minmax(0,7fr) minmax(0,5fr)}}
+table{width:100%;border-collapse:collapse;font-size:15px}
+th,td{text-align:left;padding:8px 6px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-size:13px;color:var(--mute);font-weight:500}
+.score{font-family:"Space Grotesk";font-weight:700;font-size:20px}
+.why{font-size:13px;color:var(--mute)}
+#log{list-style:none;padding:0;margin:0;font-size:14px;max-height:360px;overflow:auto}
+#log li{padding:6px 0;border-bottom:1px solid var(--line)}
+#log time{color:var(--mute);margin-right:8px;font-variant-numeric:tabular-nums}
+#block{font-size:14px;margin:8px 0 0;padding-left:18px;color:var(--err)}
+#done{margin-top:10px;padding:12px;border-radius:10px;background:var(--mint);color:#0b0b0b}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em}.stack td:empty{display:none}}
+</style>
+<div class="wrap below">
+  <section class="panel">
+    <h2>3 · Suppliers able to deliver</h2>
+    <p class="small">Supplier master data and budget envelopes: sample data.</p>
+    <div id="sup"><p class="empty">The shortlist is computed from the request.</p></div>
+  </section>
+  <section class="panel">
+    <h2>4 · Sign-off and audit trail</h2>
+    <button class="btn main" id="submit" disabled>Submit purchase request</button>
+    <ul id="block"></ul>
+    <div id="done" hidden></div>
+    <h3 style="font-size:17px;margin:18px 0 8px">Audit trail</h3>
+    <ul id="log"></ul>
+  </section>
+</div>
+</main>
+
+<script>
+{
+const $=i=>document.getElementById(i);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const today=new Date();today.setHours(0,0,0,0);
+const iso=d=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+const parseD=s=>{const [y,m,d]=String(s).split('-').map(Number);return y?new Date(y,m-1,d):null};
+const eur=n=>'€'+Number(n).toLocaleString('en-GB',{maximumFractionDigits:0});
+
+/* ---------- Sample reference data ---------- */
+const CATS=['IT hardware','Software','Consulting services','Furniture','Office supplies','Transport & logistics'];
+const SITES=['Paris','Lyon','Lille','Nantes','Marseille'];
+const CC={'CC-4410':{lib:'Data & AI',left:60000},'CC-2200':{lib:'HR',left:15000},'CC-3105':{lib:'Marketing',left:30000},'CC-5120':{lib:'Operations',left:120000}};
+const BENCH={'IT hardware':{unitMin:700,unitMax:2200,label:'business laptop'}};
+const SUP=[
+ {n:'Nordis IT',cat:'IT hardware',sites:['Paris','Lille','Lyon'],cert:['ISO 14001','ISO 27001'],lead:21,max:150000,frame:true},
+ {n:'Alpes Computing',cat:'IT hardware',sites:['Lyon','Marseille'],cert:['ISO 14001'],lead:14,max:80000,frame:false},
+ {n:'Bureau Direct Pro',cat:'IT hardware',sites:SITES,cert:[],lead:10,max:40000,frame:true},
+ {n:'Hexa Systems',cat:'IT hardware',sites:['Paris','Nantes'],cert:['ISO 27001'],lead:30,max:250000,frame:false},
+ {n:'RhôneTech Solutions',cat:'IT hardware',sites:['Lyon'],cert:['ISO 14001','EcoVadis'],lead:70,max:90000,frame:false},
+ {n:'Atelier Mobilia',cat:'Furniture',sites:SITES,cert:['EcoVadis'],lead:35,max:60000,frame:true},
+ {n:'Logipack',cat:'Transport & logistics',sites:SITES,cert:['ISO 14001'],lead:5,max:50000,frame:true},
+ {n:'Delta Consulting',cat:'Consulting services',sites:['Paris','Lyon'],cert:['ISO 27001'],lead:15,max:200000,frame:true},
+ {n:'SoftLicence',cat:'Software',sites:SITES,cert:['ISO 27001'],lead:3,max:300000,frame:true},
+ {n:'Martin Stationery',cat:'Office supplies',sites:['Paris','Lille'],cert:[],lead:4,max:10000,frame:false}
+];
+
+/* ---------- Annotated schema: each field carries its control policy ---------- */
+const F=[
+ {k:'subject',l:'Subject of the request',t:'text',pol:'inferred',req:true},
+ {k:'category',l:'Purchase category',t:'select',opt:CATS,pol:'inferred',req:true},
+ {k:'quantity',l:'Quantity',t:'number',pol:'exact',req:true},
+ {k:'budget',l:'Maximum budget excl. tax (€)',t:'number',pol:'exact',req:true},
+ {k:'delivery',l:'Delivery no later than',t:'date',pol:'exact',req:true},
+ {k:'site',l:'Delivery site',t:'select',opt:SITES,pol:'inferred',req:true},
+ {k:'cost_centre',l:'Cost centre',t:'select',opt:Object.keys(CC),pol:'exact',req:true},
+ {k:'urgency',l:'Urgency',t:'select',opt:['Low','Normal','High'],pol:'inferred',req:false},
+ {k:'requirements',l:'Technical requirements',t:'text',pol:'inferred',req:false},
+ {k:'certifications',l:'Supplier certifications',t:'text',pol:'inferred',req:false},
+ {k:'cert_mandatory',l:'Certifications mandatory?',t:'select',opt:['No (preferred)','Yes (eliminatory)'],pol:'free',req:false},
+ {k:'supplier',l:'Preferred supplier',t:'text',pol:'free',req:false},
+ {k:'comment',l:'Comment',t:'text',pol:'free',req:false}
+];
+const POL={exact:'Exact · confirmation required',inferred:'Inferred',free:'Free'};
+const EXAMPLE="I need 40 laptops for the data team joining in March. Budget around 50,000 euros excluding tax. Delivery to our Lyon site before 15 February 2027, charged to cost centre CC-4410. They need 32 GB of RAM and a 14-inch screen, ideally from an ISO 14001 certified supplier. It's fairly urgent.";
+const APPROX=/(around|about|roughly|approximately|ballpark|up to|max(imum)?|no more than|~)/i;
+const LEVEL={quiet:['error'],balanced:['error','warning'],proactive:['error','warning','suggestion']};
+
+let S={mode:'commit',prof:'perm',dial:'balanced',tx:'',fields:{},log:[],active:null,done:false,snoozed:{},llmAlerts:[]};
+const hot=window.claude?.hot;
+let sampleP=null;
+const getSample=()=>sampleP??=Promise.race([window.claude?.use?.('sample')??Promise.resolve(null),new Promise(r=>setTimeout(()=>r(null),4000))]).catch(()=>null);
+
+function log(m){S.log.unshift({t:new Date().toLocaleTimeString('en-GB'),m});renderLog();save()}
+function save(){hot?.snapshot?.(()=>S)}
+
+/* ---------- Local extraction (fallback without an LLM) ---------- */
+const MONTHS=['january','february','march','april','may','june','july','august','september','october','november','december'];
+function localExtract(t){
+  const o={},put=(k,v,src,c)=>{if(v!==null&&v!==undefined&&v!=='')o[k]={value:v,source:src,confidence:c}};
+  let m=t.match(/(\d+)\s+(laptops?|computers?|pcs?|monitors?|screens?|licen[cs]es?|chairs?|desks?|units?|days?|pallets?)/i);
+  if(m)put('quantity',+m[1],m[0],.95);
+  const bm=[...t.matchAll(/((?:around|about|roughly|approximately|up to|max(?:imum)?|no more than)\s+)?(€\s?)?(\d{1,3}(?:,\d{3})+|\d+(?:\.\d+)?)\s*(k\b)?\s*(euros?|eur\b|€)?/gi)].filter(x=>x[2]||x[5]||x[4]).pop();
+  if(bm){let n=+bm[3].replace(/,/g,'');if(bm[4])n*=1000;put('budget',n,bm[0].trim(),.9)}
+  const mo='(january|february|march|april|may|june|july|august|september|october|november|december)';
+  m=t.match(new RegExp('(\\d{1,2})(?:st|nd|rd|th)?\\s+'+mo+'(?:\\s+(\\d{4}))?','i'));
+  let day,mi,y;
+  if(m){day=+m[1];mi=MONTHS.indexOf(m[2].toLowerCase());y=m[3]}
+  else{m=t.match(new RegExp(mo+'\\s+(\\d{1,2})(?:st|nd|rd|th)?(?:,?\\s+(\\d{4}))?','i'));if(m){day=+m[2];mi=MONTHS.indexOf(m[1].toLowerCase());y=m[3]}}
+  if(m){let d=new Date(y?+y:today.getFullYear(),mi,day);if(!y&&d<today)d=new Date(today.getFullYear()+1,mi,day);put('delivery',iso(d),m[0],.9)}
+  m=t.match(/CC[-\s]?(\d{4})/i);if(m)put('cost_centre','CC-'+m[1],m[0],.97);
+  for(const s of SITES){const r=t.match(new RegExp('\\b'+s+'\\b','i'));if(r){put('site',s,r[0],.9);break}}
+  const kw=[['IT hardware',/laptop|computer|\bpc\b|monitor|server|tablet/i],['Software',/licen[cs]e|software|saas|subscription/i],['Furniture',/chair|desk|furniture|table/i],['Consulting services',/consultant|consulting|mission|audit|training/i],['Transport & logistics',/transport|moving|pallet/i],['Office supplies',/paper|pens?\b|stationery|supplies/i]];
+  for(const [c,r] of kw){const x=t.match(r);if(x){put('category',c,x[0],.8);break}}
+  m=t.match(/(very urgent|fairly urgent|quite urgent|urgent|asap|no rush|not urgent)/i);
+  if(m)put('urgency',/no rush|not urgent/i.test(m[0])?'Low':'High',m[0],/fairly|quite/i.test(m[0])?.7:.85);
+  const ex=[...t.matchAll(/(\d+\s*gb of ram|\d+\s*gb ram|\d+\s*tb ssd|ssd|\d+[- ]inch screen|qwerty keyboard|azerty keyboard|\d[- ]year warranty)/gi)].map(x=>x[0]);
+  if(ex.length)put('requirements',ex.join(', '),ex[0],.85);
+  const ce=[...t.matchAll(/(ISO\s?\d{4,5}|EcoVadis)/gi)].map(x=>x[0].replace(/iso\s?/i,'ISO '));
+  if(ce.length){put('certifications',[...new Set(ce)].join(', '),ce[0],.85);const w=t.match(/ideally|preferably|mandatory|required|must have/i);put('cert_mandatory',w&&/mandatory|required|must/i.test(w[0])?'Yes (eliminatory)':'No (preferred)',w?w[0]:'',.6)}
+  m=t.match(/need\s+(.+?)(?:\.|,|$)/i);
+  if(m)put('subject',m[1].charAt(0).toUpperCase()+m[1].slice(1),m[0],.75);
+  return o;
+}
+
+/* ---------- Extraction with Claude (when available) ---------- */
+async function llmExtract(t){
+  const sample=await getSample();if(!sample)return null;
+  const schema=F.map(f=>`- ${f.k} (${f.l}; type ${f.t}${f.opt?'; allowed values: '+f.opt.join(' | '):''}; policy ${f.pol})`).join('\n');
+  return await sample.json(`You extract a purchase request from a dictation. Today is ${iso(today)}.
+Fields:
+${schema}
+Rules:
+- Answer ONLY with JSON: {"<field>":{"value":...,"source":"<EXACT excerpt, copied word for word from the dictation>","confidence":0..1}}.
+- For a field with policy "exact": NEVER infer or compute. If the value is not said explicitly, value=null.
+- An approximate value ("around", "roughly") is still extracted but with confidence <= 0.6.
+- Dates as YYYY-MM-DD, numbers without units, selects: exactly one of the allowed values.
+- Field not mentioned: value=null.
+Dictation:
+"""${t}"""`,{modelTier:'default'});
+}
+
+/* ---------- Hard-coded guardrails (No-Invention Rule, Approximation Flag) ---------- */
+const norm=s=>String(s||'').toLowerCase().replace(/[\s\u00a0]+/g,' ').trim();
+function guard(raw,t){
+  const out={},nt=norm(t);
+  for(const f of F){
+    const r=raw?.[f.k];let v=r?.value??null,src=r?.source||'',c=Math.max(0,Math.min(1,+r?.confidence||0)),notes=[];
+    if(Array.isArray(v))v=v.join(', ');
+    if(v!==null&&f.t==='select'&&!f.opt.includes(v)){notes.push({c:'w',m:`Value "${v}" is not in the list, please choose.`});v=null}
+    if(f.pol==='exact'&&v!==null){
+      if(!src||!nt.includes(norm(src))){notes.push({c:'i',m:'Not found word for word in the dictation: the system does not invent exact values.'});v=null;src=''}
+      else{const i=nt.indexOf(norm(src));const ctx=nt.slice(Math.max(0,i-30),i+norm(src).length);if(APPROX.test(ctx)){c=Math.min(c,.6);notes.push({c:'w',m:'Approximate value in the dictation: confirm the exact figure.'})}}
+    }
+    out[f.k]={value:v,source:v!==null?src:'',conf:v!==null?c:0,validated:false,notes};
+  }
+  return out;
+}
+
+/* ---------- Field-level checks and status ---------- */
+const g=k=>S.fields[k]?.value;
+const daysLeft=()=>{const d=parseD(g('delivery'));return d?Math.round((d-today)/864e5):null};
+const autoThr=()=>S.prof==='strict'?1.01:.85;
+function checks(){
+  const e={},add=(k,c,m)=>(e[k]=e[k]||[]).push({c,m});
+  const b=+g('budget'),cc=CC[g('cost_centre')],q=+g('quantity');
+  if(g('cost_centre')&&!cc)add('cost_centre','e','Unknown cost centre.');
+  if(b&&cc){if(b>cc.left)add('budget','e',`Exceeds the remaining envelope of ${g('cost_centre')} (${cc.lib}): ${eur(cc.left)}.`);else if(b>.8*cc.left)add('budget','w',`Uses ${Math.round(b/cc.left*100)} % of the remaining envelope of ${g('cost_centre')}.`);else add('budget','i',`${g('cost_centre')} envelope: ${eur(cc.left)} left.`)}
+  if(b&&q)add('quantity','i',`≈ ${eur(b/q)} excl. tax per unit.`);
+  const j=daysLeft();
+  if(j!==null){if(j<0)add('delivery','e','Date is in the past.');else if(j<10)add('delivery','w',`Only ${j} days: few suppliers can deliver.`);else add('delivery','i',`In ${j} days.`)}
+  if(S.prof==='strict'&&b>25000&&!g('supplier'))add('supplier','w','Commitment above €25,000: name a preferred supplier or justify the competitive bid.');
+  return e;
+}
+function status(f,x,errs){
+  const has=x.value!==null&&x.value!=='';
+  if(errs?.some(n=>n.c==='e'))return 'err';
+  if(!has)return 'missing';
+  if(x.validated)return 'ok';
+  if(f.pol==='exact')return 'todo';
+  if(x.conf>=autoThr())return 'auto';
+  return 'todo';
+}
+
+/* ---------- Supplier shortlist (Intent-to-Query) ---------- */
+function shortlist(){
+  const cat=g('category'),site=g('site'),b=+g('budget'),days=daysLeft();
+  const certs=String(g('certifications')||'').split(',').map(s=>s.trim()).filter(Boolean);
+  const mand=String(g('cert_mandatory')||'').startsWith('Yes')||(S.prof==='strict'&&certs.length>0);
+  const ok=[],ko=[];
+  if(!cat)return{ok,ko,certs,mand,days,cat};
+  for(const s of SUP){
+    if(s.cat!==cat)continue;
+    let out=null,sc=60;const why=[];
+    if(site&&!s.sites.includes(site))out=`does not deliver to ${site}`;
+    else if(days!==null&&s.lead>days)out=`lead time ${s.lead} d > ${days} d available`;
+    else if(b&&b>s.max)out=`order ceiling ${eur(s.max)}`;
+    const miss=certs.filter(c=>!s.cert.includes(c));
+    if(!out&&mand&&miss.length)out=`no ${miss.join(', ')}`;
+    if(out){ko.push({s,out});continue}
+    if(certs.length){const have=certs.filter(c=>s.cert.includes(c));sc+=have.length*15;why.push(have.length?`certified ${have.join(', ')}`:'preferred certification missing')}
+    if(s.frame){sc+=15;why.push('active framework contract')}
+    if(days!==null){sc+=Math.min(10,(days-s.lead)/3);why.push(`delivers in ${s.lead} d`)}
+    ok.push({s,sc:Math.min(99,Math.round(sc)),why});
+  }
+  ok.sort((a,b)=>b.sc-a.sc);
+  return{ok,ko,certs,mand,days,cat};
+}
+
+/* ---------- Coherence Agent: reads the whole form ---------- */
+function coherence(){
+  const A=[],add=(id,sev,title,detail,proposal)=>A.push({id,sev,title,detail,proposal});
+  if(!Object.keys(S.fields).length)return A;
+  const b=+g('budget'),q=+g('quantity'),cat=g('category'),j=daysLeft(),cc=CC[g('cost_centre')],urg=g('urgency');
+  const sl=shortlist();
+  if(cc&&b>cc.left)add('envelope','error','Budget above the cost centre envelope',`${eur(b)} requested, ${eur(cc.left)} left on ${g('cost_centre')}.`,'Reduce the quantity, split the order over two periods, or charge part of it to another cost centre.');
+  if(cat&&g('site')&&sl.ok.length===0)add('no-supplier','error','No supplier can fulfil this request',`All ${sl.ko.length} suppliers of the category are excluded: ${sl.ko.map(k=>k.out).join('; ')}.`,'Relax one constraint: delivery date, mandatory certifications or order size.');
+  if(urg==='High'&&j!==null&&j>45)add('urgency-vs-date','warning','Urgency and delivery date do not match',`Marked urgent, but the delivery date is in ${j} days.`,'Either lower the urgency to Normal or bring the delivery date forward.');
+  if(urg==='Low'&&j!==null&&j<15)add('urgency-low','warning','Low urgency but a short deadline',`Delivery requested in ${j} days.`,'Raise the urgency so the buyer prioritises it.');
+  const bench=BENCH[cat];
+  if(bench&&b&&q){const u=b/q;if(u<bench.unitMin)add('unit-low','warning','Unit budget looks low',`${eur(u)} per unit, below the usual range for a ${bench.label} (${eur(bench.unitMin)}–${eur(bench.unitMax)}).`,`Check the specification or raise the budget to at least ${eur(bench.unitMin*q)}.`);else if(u>bench.unitMax)add('unit-high','warning','Unit budget looks high',`${eur(u)} per unit, above the usual range (${eur(bench.unitMin)}–${eur(bench.unitMax)}).`,'Check whether accessories, services or licences are included.')}
+  if(sl.ok.length===1)add('single-supplier','warning','Only one supplier left',`${sl.ok[0].s.n} is the only one passing the filters: no competition.`,'Consider relaxing a constraint to get at least two offers.');
+  if(cc&&b>.8*cc.left&&b<=cc.left)add('envelope-high','suggestion','This request consumes most of the envelope',`${Math.round(b/cc.left*100)} % of what is left on ${g('cost_centre')}.`,'Check with the cost centre owner that no other purchase is planned this period.');
+  if(cat==='IT hardware'&&q>=10&&!/dock|bag|mouse|accessor|keyboard/i.test(S.tx))add('accessories','suggestion','Accessories not mentioned',`${q} laptops, but no docking stations, bags or peripherals.`,'Add them to this request now, or confirm they are already available.');
+  const fr=sl.ok.find(o=>o.s.frame);
+  if(fr&&!g('supplier'))add('framework','suggestion','A framework contract can be used',`${fr.s.n} has an active framework contract for this category and passes all filters.`,`Name ${fr.s.n} as preferred supplier to skip a full tender.`);
+  if(sl.mand===false&&sl.certs.length&&sl.ok.some(o=>o.why.includes('preferred certification missing')))add('cert-soft','suggestion','Some shortlisted suppliers lack the preferred certification','They stay in the list because certifications are preferred, not mandatory.','Switch to mandatory if the certification is a real requirement.');
+  return A.concat(S.llmAlerts);
+}
+
+/* ---------- Rendering ---------- */
+function fieldHTML(f,x,st,errs){
+  const v=x.value??'';
+  const inp=f.t==='select'?`<select id="i-${f.k}" data-k="${f.k}"><option value="">— choose —</option>${f.opt.map(o=>`<option${o===v?' selected':''}>${esc(o)}</option>`).join('')}</select>`:`<input id="i-${f.k}" data-k="${f.k}" type="${f.t}" value="${esc(v)}" ${f.t==='number'?'inputmode="decimal"':''}>`;
+  const conf=x.value!==null&&!x.validated?`<span class="conf" style="color:${x.conf>=.85?'var(--ok)':x.conf>=.6?'var(--warn)':'var(--err)'}">${Math.round(x.conf*100)} %</span>`:'';
+  const lab={err:'Error',missing:f.req?'Missing':'Empty',todo:'To confirm',auto:'Auto-accepted',ok:'Validated'}[st];
+  const msgs=[...x.notes,...(errs||[])].map(n=>`<div class="msg ${n.c}">${esc(n.m)}</div>`).join('');
+  const val=(x.value!==null&&x.value!=='')?`<label class="chk"><input type="checkbox" data-v="${f.k}" ${x.validated?'checked':''}> Confirm</label>`:'';
+  const cls=st==='err'?'err':(st==='todo'||(st==='missing'&&f.req))?'todo':(st==='ok'||st==='auto')?'ok':'';
+  return `<div class="f ${cls}"><div class="fh"><strong>${esc(f.l)}</strong>${f.req?'<span class="tag">mandatory</span>':''}<span class="tag ${f.pol==='exact'?'ex':''}">${POL[f.pol]}</span><span class="small">${lab}</span>${conf}</div>
+   <div class="fi">${inp}${val}</div>${x.source?`<button class="src" data-s="${f.k}">Source: "${esc(x.source)}"</button>`:''}${msgs}</div>`;
+}
+function render(){
+  syncControls();
+  if(!Object.keys(S.fields).length){renderAgent();return}
+  const errs=checks();
+  const items=F.map(f=>{const x=S.fields[f.k];return{f,x,st:status(f,x,errs[f.k]),e:errs[f.k]}});
+  const rank={err:0,missing:1,todo:2};
+  const A=items.filter(i=>(i.f.req&&(i.st in rank))||i.st==='err'||(!i.f.req&&i.st==='todo'&&i.f.pol!=='free')).sort((a,b)=>(a.f.req?0:3)-(b.f.req?0:3)||rank[a.st]-rank[b.st]||(a.f.pol==='exact'?0:1)-(b.f.pol==='exact'?0:1)||a.x.conf-b.x.conf);
+  const B=items.filter(i=>i.st==='auto'&&!A.includes(i)).sort((a,b)=>a.x.conf-b.x.conf);
+  const C=items.filter(i=>i.st==='ok'&&!A.includes(i));
+  const D=items.filter(i=>!A.includes(i)&&!B.includes(i)&&!C.includes(i));
+  const reqN=items.filter(i=>i.f.req).length,reqOk=items.filter(i=>i.f.req&&(i.st==='ok'||i.st==='auto')).length;
+  const grp=(t,arr,n)=>arr.length?`<div class="grp"><h3>${t}<span class="cnt">${arr.length}</span></h3>${n?`<p class="small" style="margin:-4px 0 8px">${n}</p>`:''}${arr.map(i=>fieldHTML(i.f,i.x,i.st,i.e)).join('')}</div>`:'';
+  $('review').innerHTML=`<div class="prog"><div><b>${A.length}</b> to handle</div><div><b>${B.length}</b> inferred</div><div><b>${C.length}</b> validated</div></div>
+   <div class="bar"><i style="width:${Math.round(reqOk/reqN*100)}%"></i></div>
+   ${grp('Handle now',A,'Errors, missing fields and exact values to confirm, most critical first.')}
+   ${grp('Inferred automatically',B,'High confidence: a glance is enough.')}
+   ${grp('Validated',C)}
+   ${D.length?`<details class="grp"><summary>Optional (${D.length})</summary>${D.map(i=>fieldHTML(i.f,i.x,i.st,i.e)).join('')}</details>`:''}`;
+  renderTx();renderSup();renderAgent();renderSubmit(items);save();
+}
+function renderTx(){
+  const t=S.tx,tv=$('tview');if(!t||!Object.keys(S.fields).length){tv.textContent='';return}
+  const spans=[],lt=t.toLowerCase();
+  for(const f of F){const s=S.fields[f.k]?.source;if(!s)continue;const i=lt.indexOf(s.toLowerCase());if(i>=0)spans.push({i,j:i+s.length,k:f.k})}
+  spans.sort((a,b)=>a.i-b.i);let out='',p=0;
+  for(const s of spans){if(s.i<p)continue;out+=esc(t.slice(p,s.i))+`<mark class="${S.active===s.k?'on':''}" title="${esc(F.find(f=>f.k===s.k).l)}">${esc(t.slice(s.i,s.j))}</mark>`;p=s.j}
+  tv.innerHTML=out+esc(t.slice(p));
+}
+function renderSup(){
+  const {ok,ko,certs,mand,days,cat}=shortlist();
+  if(!cat){$('sup').innerHTML='<p class="empty">The category is needed to filter suppliers.</p>';return}
+  const b=+g('budget'),site=g('site');
+  $('sup').innerHTML=`<table class="stack"><thead><tr><th>Supplier</th><th>Score</th><th>Why</th></tr></thead><tbody>
+   ${ok.map(o=>`<tr><td>${esc(o.s.n)}</td><td class="score">${o.sc}</td><td class="why">${esc(o.why.join(' · '))}</td></tr>`).join('')||'<tr><td colspan="3">No supplier passes the filters.</td></tr>'}</tbody></table>
+   ${ko.length?`<p class="small" style="margin-top:12px"><strong>Excluded:</strong> ${ko.map(k=>esc(k.s.n+' ('+k.out+')')).join(' · ')}</p>`:''}
+   <p class="small">Filters: ${esc([cat,site,days!==null?`delivery within ${days} d`:'',b?`budget ${eur(b)}`:'',certs.length?(mand?'certifications eliminatory':'certifications preferred'):''].filter(Boolean).join(' · '))}</p>`;
+}
+function renderAgent(){
+  const all=coherence(),lv=LEVEL[S.dial];
+  const shown=all.filter(a=>lv.includes(a.sev)&&!S.snoozed[a.id]);
+  const filtered=all.filter(a=>!lv.includes(a.sev)).length,snz=all.filter(a=>S.snoozed[a.id]).length;
+  $('dialLab').textContent=`· ${S.dial[0].toUpperCase()+S.dial.slice(1)}${S.mode==='explore'?' · Explore':''}`;
+  if(!Object.keys(S.fields).length){$('alerts').innerHTML='<p class="small">Waiting for a request to read.</p>';$('hidden').textContent='';return}
+  $('alerts').innerHTML=shown.length?shown.map(a=>`<div class="al ${a.sev}"><span class="sev">${a.sev}</span><p><strong>${esc(a.title)}</strong></p><p>${esc(a.detail)}</p>${a.proposal?`<p class="prop">Proposal: ${esc(a.proposal)}</p>`:''}
+    <div class="snz"><input id="r-${esc(a.id)}" placeholder="Reason (optional)" aria-label="Reason to dismiss"><button class="btn sm" data-snooze="${esc(a.id)}">Dismiss</button></div></div>`).join(''):'<p class="small">Nothing to report at this level.</p>';
+  const parts=[];if(filtered)parts.push(`${filtered} hidden by the dial`);if(snz)parts.push(`${snz} dismissed`);
+  $('hidden').innerHTML=parts.length?esc(parts.join(' · '))+(snz?' · <button class="src" id="unsnooze">show dismissed again</button>':''):'';
+  $('deep').hidden=!(S.dial==='proactive'||S.mode==='explore');
+}
+function renderSubmit(items){
+  const bl=[];
+  for(const i of items){if(i.st==='err')bl.push(`${i.f.l}: error to fix`);else if(i.f.req&&i.st==='missing')bl.push(`${i.f.l}: missing`);else if(i.f.req&&i.st==='todo')bl.push(`${i.f.l}: to confirm`)}
+  if(coherence().some(a=>a.sev==='error'&&!S.snoozed[a.id]))bl.push('Coherence Agent: blocking error');
+  if(S.mode==='explore')bl.unshift('Explore mode: switch to Commit to submit');
+  $('block').innerHTML=S.done?'':bl.map(b=>`<li>${esc(b)}</li>`).join('');
+  $('submit').disabled=bl.length>0||S.done;
+}
+function renderLog(){$('log').innerHTML=S.log.map(l=>`<li><time>${esc(l.t)}</time>${esc(l.m)}</li>`).join('')}
+function syncControls(){
+  document.querySelectorAll('[data-mode]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.mode===S.mode));
+  document.querySelectorAll('[data-prof]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.prof===S.prof));
+  document.querySelectorAll('[data-dial]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.dial===S.dial));
+  $('explore').hidden=S.mode!=='explore';
+}
+const formSummary=()=>F.map(f=>`${f.l}: ${S.fields[f.k]?.value??'(empty)'}`).join('\n');
+
+/* ---------- Actions ---------- */
+async function analyse(){
+  const t=$('tx').value.trim();if(!t)return;
+  S.tx=t;S.done=false;S.active=null;S.llmAlerts=[];S.snoozed={};$('done').hidden=true;
+  $('go').disabled=true;$('engine').textContent='Analysing…';
+  log(`Dictation received (${t.split(/\s+/).length} words).`);
+  let raw=null,eng='local rules';
+  try{raw=await llmExtract(t);if(raw)eng='Claude'}catch(e){raw=null}
+  if(!raw)raw=localExtract(t);
+  S.fields=guard(raw,t);
+  const n=F.filter(f=>S.fields[f.k].value!==null).length;
+  $('engine').textContent=`Extraction: ${eng}. ${n} of ${F.length} fields detected.`;
+  log(`Extraction (${eng}): ${n} fields proposed.`);
+  $('go').disabled=false;render();
+}
+$('go').onclick=analyse;
+$('ex').onclick=()=>{$('tx').value=EXAMPLE};
+document.querySelector('header').addEventListener('click',e=>{
+  const b=e.target.closest('button');if(!b)return;
+  if(b.dataset.mode){S.mode=b.dataset.mode;if(S.mode==='explore'&&S.dial==='quiet')S.dial='proactive';log(`Mode: ${S.mode==='explore'?'Explore':'Commit'}.`)}
+  if(b.dataset.prof){S.prof=b.dataset.prof;log(`Control profile: ${S.prof==='strict'?'Strict':'Permissive'}.`)}
+  if(b.dataset.dial){S.dial=b.dataset.dial;log(`Assist dial: ${S.dial}.`)}
+  render();
+});
+$('review').addEventListener('change',e=>{
+  const k=e.target.dataset.k,v=e.target.dataset.v;
+  if(k){const x=S.fields[k],f=F.find(f=>f.k===k);let val=e.target.value;if(f.t==='number')val=val===''?null:+val;if(val==='')val=null;
+    log(`${f.l}: "${x.value??'—'}" → "${val??'—'}" (typed by user).`);x.value=val;x.source='';x.conf=1;x.notes=[];x.validated=val!==null;render()}
+  if(v){const x=S.fields[v];x.validated=e.target.checked;log(`${F.find(f=>f.k===v).l}: ${x.validated?'confirmed':'confirmation removed'}.`);render()}
+});
+$('review').addEventListener('click',e=>{const s=e.target.closest('[data-s]');if(s){S.active=S.active===s.dataset.s?null:s.dataset.s;renderTx();$('tview').scrollIntoView({block:'nearest',behavior:'smooth'})}});
+$('agent').addEventListener('click',e=>{
+  const s=e.target.closest('[data-snooze]');
+  if(s){const id=s.dataset.snooze,a=coherence().find(x=>x.id===id),r=($('r-'+id)?.value||'').trim();S.snoozed[id]=r||'no reason given';log(`Alert dismissed: "${a?.title}" (${S.snoozed[id]}).`);render()}
+  if(e.target.id==='unsnooze'){S.snoozed={};log('Dismissed alerts shown again.');render()}
+});
+$('deep').onclick=async()=>{
+  const sample=await getSample();
+  if(!sample){$('hidden').textContent='Full review needs an LLM: not available in this view, local rules only.';return}
+  $('deep').disabled=true;$('deep').textContent='Reviewing…';
+  try{
+    const r=await sample.json(`You are the Coherence Agent of a purchase request form. Read the whole request and find inconsistencies between fields, risks and missing items. Never fill a value; propose. Today is ${iso(today)}.
+Request:
+${formSummary()}
+Original dictation: """${S.tx}"""
+Answer ONLY with JSON: {"alerts":[{"severity":"error|warning|suggestion","title":"short","detail":"one sentence with figures","proposal":"one sentence"}]}. At most 4 alerts, none that repeats an obvious field check.`,{modelTier:'default'});
+    S.llmAlerts=(r?.alerts||[]).slice(0,4).map((a,i)=>({id:'llm-'+Date.now()+'-'+i,sev:['error','warning','suggestion'].includes(a.severity)?a.severity:'suggestion',title:String(a.title||''),detail:String(a.detail||''),proposal:String(a.proposal||'')}));
+    log(`Coherence Agent full review: ${S.llmAlerts.length} finding(s).`);
+  }catch(err){$('hidden').textContent='The full review could not run.'}
+  $('deep').disabled=false;$('deep').textContent='Ask for a full coherence review';render();
+};
+$('ask').onclick=async()=>{
+  const q=$('q').value.trim();if(!q)return;
+  const sample=await getSample();
+  if(!sample){$('answer').textContent='Explore mode needs an LLM (Ollama or Claude). In this view, here is what the rules can tell you:\n'+coherence().map(a=>'• '+a.title+' — '+a.proposal).join('\n');return}
+  $('ask').disabled=true;$('answer').textContent='Thinking…';
+  try{
+    const r=await sample(`You are the Coherence Agent in Explore mode: the user is brainstorming a purchase request and is not ready to validate. Help them think: ask at most one question, simulate options with figures, state your assumptions, and never decide for them. Be concise (under 150 words). Today is ${iso(today)}.
+Current request:
+${formSummary()}
+Supplier shortlist: ${shortlist().ok.map(o=>o.s.n+' (lead '+o.s.lead+' d)').join(', ')||'none'}
+User: ${q}`,{modelTier:'default',onText:({text})=>{$('answer').textContent=text}});
+    $('answer').textContent=r.text;log(`Explore: question asked to the agent.`);
+  }catch(err){$('answer').textContent='The agent could not answer.'}
+  $('ask').disabled=false;
+};
+$('submit').onclick=()=>{
+  S.done=true;
+  const auto=F.filter(f=>status(f,S.fields[f.k],[])==='auto').length;
+  log(`Request submitted: ${g('quantity')} × ${g('subject')} · ${eur(g('budget'))} · ${g('cost_centre')}. ${auto} field(s) auto-accepted, ${Object.keys(S.snoozed).length} alert(s) dismissed.`);
+  $('done').hidden=false;$('done').textContent=`Purchase request PR-${Date.now().toString().slice(-6)} created (simulation). Nothing is sent: this is a demo.`;
+  render();
+};
+
+/* ---------- Voice: page capability, else the browser's Web Speech API ---------- */
+(async()=>{
+  const mic=$('mic');let base='',on=false;
+  const setOn=v=>{on=v;mic.dataset.on=v;mic.textContent=v?'■ Stop':'🎙 Dictate';if(!v&&base)log('Voice dictation finished.')};
+  const d=await Promise.race([window.claude?.use?.('dictation')??Promise.resolve(null),new Promise(r=>setTimeout(()=>r(null),3000))]).catch(()=>null);
+  if(d){
+    mic.hidden=false;
+    d.onPartial(({text})=>{$('tx').value=(base+' '+text).trim()});
+    d.onFinal(({text})=>{base=(base+' '+text).trim();$('tx').value=base});
+    d.onState(({state})=>setOn(state==='listening'));
+    mic.onclick=()=>{if(on){d.stop().catch(()=>{});return}base=$('tx').value.trim();d.start().catch(e=>{if(String(e?.code||e?.message).includes('not_granted'))mic.hidden=true})};
+    return;
+  }
+  const SR=window.SpeechRecognition||window.webkitSpeechRecognition;if(!SR)return;
+  const rec=new SR();rec.lang='en-GB';rec.continuous=true;rec.interimResults=true;
+  rec.onresult=ev=>{let fin='',part='';for(let i=ev.resultIndex;i<ev.results.length;i++){const r=ev.results[i];if(r.isFinal)fin+=r[0].transcript;else part+=r[0].transcript}if(fin)base=(base+' '+fin).trim();$('tx').value=(base+' '+part).trim()};
+  rec.onend=()=>setOn(false);rec.onerror=()=>setOn(false);
+  mic.hidden=false;
+  mic.onclick=()=>{if(on){rec.stop();return}base=$('tx').value.trim();try{rec.start();setOn(true)}catch(e){}};
+})();
+
+/* ---------- Restore after reload ---------- */
+const boot=data=>{if(data&&data.fields){S=Object.assign(S,data);$('tx').value=S.tx||'';renderLog();if(S.done){$('done').hidden=false;$('done').textContent='Request submitted (simulation).'}}render()};
+hot?.ready?hot.ready(boot):boot(hot?.data);
+}
+</script>
+</body>
+</html>
