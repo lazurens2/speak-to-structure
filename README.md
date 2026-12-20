@@ -2,15 +2,27 @@
 
 **Say what you need. Validate what matters.**
 
-### [▶ Try the live demo](https://lazurens2.github.io/speak-to-structure/demo/)
+### ▶ Live demos: [Purchase requisition](https://lazurens2.github.io/speak-to-structure/demo/) · [CRM meeting debrief](https://lazurens2.github.io/speak-to-structure/demo/crm/)
 
 Speak-to-Structure turns a spoken (or free-text) description of a business need into a **structured, checked and ranked business form**, then into an **action** — for example, a shortlist of suppliers able to deliver. The person stays in charge: validation is always a deliberate human act.
 
-> Status: early stage. A working demo of the procurement case is in [`demo/`](demo/); the self-hosted engine (Whisper + local LLM) is being built in the open. Star or watch the repo to follow along.
+Speak-to-Structure is **not** a CRM or an ERP: it is the intelligent input layer that plugs into them (SAP, Salesforce, JDE…).
 
-## Try the demo
+> Status: early stage. Two working demos (procurement and CRM), an [Operation Catalog](catalog/) format and the [target architecture](docs/architecture.md) are in the repo; the self-hosted engine (Whisper + local LLM) is being built in the open. Star or watch the repo to follow along.
 
-The demo is a single HTML file with no build step: [open the live demo](https://lazurens2.github.io/speak-to-structure/demo/), or serve the repo locally (`python -m http.server 8000`, then http://localhost:8000/demo/).
+## Repository
+
+| Folder | What's inside |
+|---|---|
+| [`catalog/`](catalog/) | The **Operation Catalog**: one JSON file per business operation (intent, annotated schema, target API / screens, rules). The heart of the project. |
+| [`engine/`](engine/) | Shared engine code: No-Invention Rule, Approximation Flag, review status. |
+| [`demo/`](demo/) | Purchase requisition demo. |
+| [`demo/crm/`](demo/crm/) | CRM meeting debrief demo (Salesforce-like, mock CRM). |
+| [`docs/`](docs/) | [Architecture](docs/architecture.md): Operation Catalog, API vs screens, Draft-First Posting. |
+
+## Try the demos
+
+No build step: open the live demos above, or serve the repo locally (`python -m http.server 8000` at the repo root, then http://localhost:8000/demo/ and http://localhost:8000/demo/crm/). The demos read their operations from `catalog/`, so they must be served over http: opening the HTML file from disk does not work.
 
 **Voice input** offers two engines:
 
@@ -19,7 +31,7 @@ The demo is a single HTML file with no build step: [open the live demo](https://
 | **Browser speech** | Chrome, Edge | Audio goes to the browser vendor's speech service | Instant, live text; needs internet |
 | **Whisper on your device** | Any recent browser (Brave, Firefox, Safari included) | Audio never leaves your machine | Open-source Whisper via [transformers.js](https://github.com/huggingface/transformers.js); ~80 MB model downloaded once, then cached; transcribes after you stop |
 
-Browsers block the microphone on a file opened from disk (`file://`): use the live demo or a local server. Typing and the built-in examples work everywhere.
+### Purchase requisition demo
 
 1. Pick an example (**New request**, **Same as…, but 40**, **Exactly the same as…**), type your own, or click **🎙 Dictate** (voice uses your browser's built-in speech recognition). You can also start from a past request in the picker.
 2. Click **Analyse**: fields are extracted, ranked for review and checked.
@@ -29,7 +41,14 @@ Browsers block the microphone on a file opened from disk (`file://`): use the li
    - **Assist dial (Quiet / Balanced / Proactive)**: see the Coherence Agent go silent or become talkative. Dismiss any alert with a reason; it lands in the audit trail.
 4. Confirm the exact fields and submit.
 
-Standalone, the demo uses deterministic local rules for extraction and coherence checks. Plugged into an LLM (Claude today, Ollama in the self-hosted version), extraction becomes free-form and the agent can run a full coherence review and answer questions in Explore mode. Supplier and budget data are fictional.
+### CRM meeting debrief demo
+
+1. Load **Meeting with a new contact** (or **Quick call, existing contact**), or dictate your own debrief, then **Analyse**.
+2. One dictation becomes several **draft operations**: log the meeting (Event), create the new contact, update the deal (Opportunity, with the previous value shown) and create the follow-up tasks.
+3. The **Coherence Agent** flags a possible duplicate contact, a move to negotiation before the quote is sent, a close date pushed back for the 3rd time, the price per licence, a task without a date.
+4. Edit, exclude, comment, confirm the exact fields, then **Validate and post (all or none)**: the mock CRM is updated in one transaction (new and changed rows highlighted) and the **Composite API request** is shown.
+
+Standalone, the demos use deterministic local rules for extraction and coherence checks. Plugged into an LLM (Claude today, Ollama in the self-hosted version), extraction becomes free-form and the agent can run a full coherence review and answer questions in Explore mode. Supplier and budget data are fictional.
 
 ---
 
@@ -129,9 +148,13 @@ The heart of the project is the **annotated schema**: each field declares its po
 - [x] English demo with the Coherence Agent (Commit / Explore modes, Assist Dial, alert dismissal)
 - [x] Whisper running in the browser (private voice input, any browser)
 - [x] Same-As Pre-fill (reference resolution by similarity, Clone-with-Delta)
-- [ ] Annotated schema format (JSON Schema + policy annotations)
-- [ ] Backend: faster-whisper + Ollama, No-Invention Rule enforced server-side
+- [x] Operation Catalog format v0.1 (`catalog/`), demos read their operations from it
+- [x] CRM meeting debrief demo: composite operation, draft lifecycle, all-or-none posting, Composite API payload
+- [x] Target architecture documented (`docs/architecture.md`)
+- [ ] LLM extraction for the CRM demo (Claude / Ollama), driven by the catalog
+- [ ] Backend: FastAPI + faster-whisper + Ollama, No-Invention Rule enforced server-side, draft store and audit trail in PostgreSQL
 - [ ] `docker compose up` quick start
+- [ ] Real Salesforce adapter (Developer Edition org): read accounts/contacts, post via the Composite API after validation
 - [ ] Second schema: insurance first notice of loss
 - [ ] Third schema: IT services mission costing
 

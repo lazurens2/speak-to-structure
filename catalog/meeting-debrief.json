@@ -1,0 +1,75 @@
+{
+  "id": "meeting-debrief",
+  "version": "0.1.0",
+  "title": "Meeting debrief",
+  "domain": "crm",
+  "composite": true,
+  "intent": {
+    "description": "Right after a customer meeting, a sales rep tells what happened. One dictation updates the CRM: the meeting is logged, a new contact is created, the deal is updated and follow-ups are scheduled.",
+    "examples": [
+      "Just left Duval Industrie with Claire Martin, their new CFO. They want 120 licences instead of 80, budget around 95,000 euros, decision end of March. We're moving to negotiation. I need to send her the quote on Thursday and set up a technical demo with their CIO."
+    ]
+  },
+  "target": {
+    "system": "Salesforce (standard objects)",
+    "api": { "type": "REST Composite", "endpoint": "/services/data/vXX.X/composite", "allOrNone": true },
+    "draft": "own draft store: these objects have no native draft, so the composite operation is reviewed on our side and posted only after validation"
+  },
+  "operations": [
+    {
+      "id": "log-meeting",
+      "object": "Event",
+      "action": "create",
+      "fields": [
+        { "key": "Subject", "label": "Subject", "type": "text", "policy": "inferred", "required": true },
+        { "key": "ActivityDate", "label": "Date", "type": "date", "policy": "inferred", "required": true, "default": "today" },
+        { "key": "WhoId", "label": "Contact", "type": "lookup", "policy": "inferred", "required": false, "reference": "Contact" },
+        { "key": "WhatId", "label": "Related deal", "type": "lookup", "policy": "inferred", "required": true, "reference": "Opportunity" },
+        { "key": "Description", "label": "Notes", "type": "textarea", "policy": "free", "required": false }
+      ]
+    },
+    {
+      "id": "new-contact",
+      "object": "Contact",
+      "action": "create-if-new",
+      "match": ["FirstName + LastName within the account", "same name in other accounts (possible duplicate)"],
+      "fields": [
+        { "key": "FirstName", "label": "First name", "type": "text", "policy": "exact", "required": false },
+        { "key": "LastName", "label": "Last name", "type": "text", "policy": "exact", "required": true },
+        { "key": "Title", "label": "Title", "type": "text", "policy": "inferred", "required": false },
+        { "key": "AccountId", "label": "Account", "type": "lookup", "policy": "inferred", "required": true, "reference": "Account" }
+      ]
+    },
+    {
+      "id": "update-opportunity",
+      "object": "Opportunity",
+      "action": "update",
+      "fields": [
+        { "key": "StageName", "label": "Stage", "type": "picklist", "policy": "inferred", "required": true,
+          "options": ["Prospecting", "Qualification", "Needs Analysis", "Value Proposition", "Proposal/Price Quote", "Negotiation/Review", "Closed Won", "Closed Lost"] },
+        { "key": "Amount", "label": "Amount (€)", "type": "number", "policy": "exact", "required": false },
+        { "key": "CloseDate", "label": "Close date", "type": "date", "policy": "exact", "required": false },
+        { "key": "Licences__c", "label": "Licences (custom field)", "type": "number", "policy": "exact", "required": false },
+        { "key": "NextStep", "label": "Next step", "type": "text", "policy": "free", "required": false }
+      ]
+    },
+    {
+      "id": "follow-ups",
+      "object": "Task",
+      "action": "create-many",
+      "fields": [
+        { "key": "Subject", "label": "Task", "type": "text", "policy": "inferred", "required": true },
+        { "key": "ActivityDate", "label": "Due date", "type": "date", "policy": "exact", "required": false },
+        { "key": "WhoId", "label": "Contact", "type": "lookup", "policy": "inferred", "required": false, "reference": "Contact" },
+        { "key": "WhatId", "label": "Related deal", "type": "lookup", "policy": "inferred", "required": true, "reference": "Opportunity" }
+      ]
+    }
+  ],
+  "rules": [
+    { "id": "stage-without-quote", "severity": "warning", "text": "Moving to Negotiation/Review while no quote has been sent." },
+    { "id": "close-date-pushed", "severity": "warning", "text": "Close date pushed back again (count the pushes)." },
+    { "id": "duplicate-contact", "severity": "warning", "text": "A contact with the same name exists in another account." },
+    { "id": "task-no-date", "severity": "suggestion", "text": "A follow-up task has no due date." },
+    { "id": "unit-price", "severity": "suggestion", "text": "Compare the new amount per unit with the previous one." }
+  ]
+}

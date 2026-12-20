@@ -187,6 +187,7 @@ th{font-size:13px;color:var(--mute);font-weight:500}
 </div>
 </main>
 
+<script src="../engine/s2s.js"></script>
 <script>
 {
 const $=i=>document.getElementById(i);
@@ -220,26 +221,19 @@ const HISTORY=[
  {id:'PR-2066',title:'Lille HR office chairs',date:'2026-10-21',requester:'Julie Lefebvre',team:'HR team',f:{subject:'Ergonomic chairs for the Lille HR office',category:'Furniture',quantity:30,budget:7800,site:'Lille',cost_centre:'CC-2200',requirements:'ergonomic, adjustable armrests',certifications:'EcoVadis',cert_mandatory:'No (preferred)',supplier:'Atelier Mobilia'}},
  {id:'PR-2079',title:'Warehouse rugged tablets',date:'2026-11-18',requester:'Thomas Girard',team:'operations team',f:{subject:'Rugged tablets for the Nantes warehouse',category:'IT hardware',quantity:15,budget:18000,site:'Nantes',cost_centre:'CC-5120',requirements:'rugged, 10-inch screen, 4G',certifications:'ISO 27001',cert_mandatory:'No (preferred)',supplier:'Hexa Systems'}}
 ];
-const NON_INHERIT=['delivery','urgency','comment'];
+const NON_INHERIT=[];
 const SAME_AS=/(same as|same order as|same thing as|exactly the same|identical to|just like|copy of|as last time|repeat (?:the|our|last)|re-?order)/i;
 const monYr=d=>parseD(d).toLocaleDateString('en-GB',{month:'short',year:'numeric'});
 
 /* ---------- Annotated schema: each field carries its control policy ---------- */
-const F=[
- {k:'subject',l:'Subject of the request',t:'text',pol:'inferred',req:true},
- {k:'category',l:'Purchase category',t:'select',opt:CATS,pol:'inferred',req:true},
- {k:'quantity',l:'Quantity',t:'number',pol:'exact',req:true},
- {k:'budget',l:'Maximum budget excl. tax (€)',t:'number',pol:'exact',req:true},
- {k:'delivery',l:'Delivery no later than',t:'date',pol:'exact',req:true},
- {k:'site',l:'Delivery site',t:'select',opt:SITES,pol:'inferred',req:true},
- {k:'cost_centre',l:'Cost centre',t:'select',opt:Object.keys(CC),pol:'exact',req:true},
- {k:'urgency',l:'Urgency',t:'select',opt:['Low','Normal','High'],pol:'inferred',req:false},
- {k:'requirements',l:'Technical requirements',t:'text',pol:'inferred',req:false},
- {k:'certifications',l:'Supplier certifications',t:'text',pol:'inferred',req:false},
- {k:'cert_mandatory',l:'Certifications mandatory?',t:'select',opt:['No (preferred)','Yes (eliminatory)'],pol:'free',req:false},
- {k:'supplier',l:'Preferred supplier',t:'text',pol:'free',req:false},
- {k:'comment',l:'Comment',t:'text',pol:'free',req:false}
-];
+/* The annotated schema comes from the Operation Catalog (catalog/purchase-requisition.json). */
+let F=[],OP=null;
+const REFS={sites:()=>SITES,costCentres:()=>Object.keys(CC),suppliers:()=>SUP.map(s=>s.n)};
+function useOperation(op){
+  OP=op;
+  F=op.fields.map(f=>({k:f.key,l:f.label,t:f.type==='select'||f.type==='picklist'?'select':f.type,opt:f.options||(f.reference&&f.type==='select'?REFS[f.reference]?.():null)||undefined,pol:f.policy,req:!!f.required,inh:f.inheritable!==false}));
+  NON_INHERIT.length=0;F.filter(f=>!f.inh).forEach(f=>NON_INHERIT.push(f.k));
+}
 const POL={exact:'Exact · confirmation required',inferred:'Inferred',free:'Free'};
 const EXAMPLE="I need 40 laptops for the data team joining in March. Budget around 50,000 euros excluding tax. Delivery to our Lyon site before 15 February 2027, charged to cost centre CC-4410. They need 32 GB of RAM and a 14-inch screen, ideally from an ISO 14001 certified supplier. It's fairly urgent.";
 const EXAMPLE2="Same as the Lyon data team order from September, but 40 laptops this time. Delivery before 15 February 2027. It's fairly urgent.";
@@ -305,18 +299,8 @@ Dictation:
 /* ---------- Hard-coded guardrails (No-Invention Rule, Approximation Flag) ---------- */
 const norm=s=>String(s||'').toLowerCase().replace(/[\s\u00a0]+/g,' ').trim();
 function guard(raw,t){
-  const out={},nt=norm(t);
-  for(const f of F){
-    const r=raw?.[f.k];let v=r?.value??null,src=r?.source||'',c=Math.max(0,Math.min(1,+r?.confidence||0)),notes=[];
-    if(Array.isArray(v))v=v.join(', ');
-    if(v!==null&&f.t==='select'&&!f.opt.includes(v)){notes.push({c:'w',m:`Value "${v}" is not in the list, please choose.`});v=null}
-    if(f.pol==='exact'&&v!==null){
-      if(!src||!nt.includes(norm(src))){notes.push({c:'i',m:'Not found word for word in the dictation: the system does not invent exact values.'});v=null;src=''}
-      else{const i=nt.indexOf(norm(src));const ctx=nt.slice(Math.max(0,i-30),i+norm(src).length);if(APPROX.test(ctx)){c=Math.min(c,.6);notes.push({c:'w',m:'Approximate value in the dictation: confirm the exact figure.'})}}
-    }
-    out[f.k]={value:v,source:v!==null?src:'',conf:v!==null?c:0,validated:false,notes};
-  }
-  return out;
+  const fields=F.map(f=>({key:f.k,policy:f.pol,options:f.t==='select'?f.opt:undefined}));
+  return S2S.guard(raw,fields,t);
 }
 
 /* ---------- Same-As Pre-fill: resolve the reference, then Clone-with-Delta ---------- */
@@ -687,7 +671,8 @@ $('submit').onclick=()=>{
 
 /* ---------- Restore after reload ---------- */
 const boot=data=>{if(data&&data.fields){S=Object.assign(S,data);$('tx').value=S.tx||'';renderLog();if(S.done){$('done').hidden=false;$('done').textContent='Request submitted (simulation).'}}render()};
-hot?.ready?hot.ready(boot):boot(hot?.data);
+const showCatalogError=e=>{$('review').innerHTML=`<p class="empty">Could not load the operation catalog (${esc(e.message||e)}). Open the demo from a web address — the live demo, or <code>python -m http.server</code> at the repo root — not from a file on disk.</p>`;$('go').disabled=true};
+S2S.loadOperation('purchase-requisition','../catalog/').then(op=>{useOperation(op);$('engine').textContent=`Operation: ${op.title} · catalog v${op.version}`;hot?.ready?hot.ready(boot):boot(hot?.data)}).catch(showCatalogError);
 }
 </script>
 </body>

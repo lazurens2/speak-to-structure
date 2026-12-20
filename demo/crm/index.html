@@ -1,0 +1,443 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Speak-to-Structure · Meeting debrief</title>
+<meta name="claude:search" content="Speak-to-Structure CRM demo: a sales rep dictates a meeting debrief and one dictation becomes several linked CRM operations on Salesforce-like objects (event, new contact, opportunity update, follow-up tasks). Reviewed on one screen with confidence, sources and a coherence agent, validated by a human, then posted in one all-or-none transaction to a mock CRM, with the Composite API payload shown.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0b0b0b);--ink:light-dark(#0b0b0b,#f2f2f2);--mute:light-dark(#5c5c5c,#a3a3a3);--line:light-dark(#e4e4e4,#262626);--card:light-dark(#fafafa,#141414);--mint:#b8f5d0;--err:light-dark(#c4320a,#ff8a65);--warn:light-dark(#9a5b00,#ffc266);--ok:light-dark(#0f7a43,#7ee2a8);--sug:light-dark(#3b4fd1,#a5b4ff);--new:light-dark(#e3fbec,#16301f)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Space Grotesk",Inter,sans-serif;line-height:1.05;margin:0}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:3px solid var(--ok);outline-offset:2px}
+.wrap{max-width:1240px;margin:0 auto;padding:0 20px}
+.small{font-size:13px;color:var(--mute)}
+pre,.scroll{overflow-x:auto}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+header{background:var(--mint);color:#0b0b0b;padding:28px 0 22px}
+header h1{font-size:clamp(32px,5vw,48px)}
+header p{margin:10px 0 0;max-width:66ch}
+header nav{margin-top:12px;font-size:14px}
+header a{color:#0b0b0b}
+.life{display:flex;flex-wrap:wrap;gap:6px;margin-top:16px}
+.life span{border:2px solid #0b0b0b;border-radius:999px;padding:4px 12px;font-size:14px;color:#0b0b0b}
+.life span.on{background:#0b0b0b;color:var(--mint)}
+.life span.done{opacity:.55}
+</style>
+<header>
+  <div class="wrap">
+    <h1>Debrief the meeting. Update the CRM.</h1>
+    <p>One dictation after a customer meeting becomes several linked CRM operations. You review them on one screen, the Coherence Agent checks them, you validate, and everything is posted in one all-or-none transaction.</p>
+    <div class="life" id="life" aria-label="Draft lifecycle"></div>
+    <nav><a href="../">← Purchase requisition demo</a> · <a href="https://github.com/lazurens2/speak-to-structure">GitHub</a></nav>
+  </div>
+</header>
+
+<style>
+main{padding:24px 0 48px}
+.grid{display:grid;gap:24px;grid-template-columns:minmax(0,1fr)}
+@media(min-width:1000px){.grid{grid-template-columns:minmax(0,5fr) minmax(0,7fr)}.left{position:sticky;top:16px;align-self:start}}
+.panel{border:1px solid var(--line);border-radius:14px;padding:18px;background:var(--card)}
+.panel h2{font-size:22px;margin-bottom:12px}
+textarea{width:100%;min-height:170px;border:1px solid var(--line);border-radius:10px;padding:12px;background:var(--bg);font-size:16px;resize:vertical}
+.row{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px;align-items:center}
+.btn{min-height:44px;padding:0 16px;border-radius:10px;border:2px solid var(--ink);background:transparent}
+.btn.main{background:var(--ink);color:var(--bg)}
+.btn.sm{min-height:36px;padding:0 10px;font-size:14px;border-width:1px}
+.btn:disabled{opacity:.4;cursor:not-allowed}
+#mic[data-on=true]{background:var(--err);border-color:var(--err);color:#fff}
+#tview{margin-top:12px;padding:12px;border-radius:10px;border:1px dashed var(--line);font-size:15px;white-space:pre-wrap}
+#tview:empty{display:none}
+mark{background:light-dark(#e3fbec,#1e3a2a);color:inherit;border-radius:3px;padding:0 2px}
+mark.on{background:var(--mint);color:#0b0b0b;outline:2px solid #0b0b0b}
+</style>
+<main>
+<div class="wrap grid">
+  <section class="left">
+    <div class="panel">
+      <h2>1 · Debrief</h2>
+      <label for="tx" class="small">Dictate or type what happened in the meeting.</label>
+      <textarea id="tx" placeholder="Just left…"></textarea>
+      <div class="row">
+        <button class="btn" id="mic" hidden data-on="false">🎙 Dictate</button>
+        <button class="btn main" id="go">Analyse</button>
+      </div>
+      <div class="row small">Examples:
+        <button class="btn sm" id="ex1">Meeting with a new contact</button>
+        <button class="btn sm" id="ex2">Quick call, existing contact</button>
+      </div>
+      <p id="engine" class="small"></p>
+      <div id="tview" aria-label="Dictation with sources highlighted"></div>
+      <p class="small">Demo extraction uses local rules tuned for English debriefs; the engine will use an LLM. CRM data is sample data.</p>
+    </div>
+  </section>
+
+<style>
+.op{border:1px solid var(--line);border-radius:12px;background:var(--bg);margin-bottom:14px}
+.op>header{background:none;color:inherit;padding:10px 12px;display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center;border-bottom:1px solid var(--line)}
+.op>header h3{font-size:17px}
+.op.off{opacity:.5}
+.op .body{padding:4px 12px 10px}
+.tag{font-size:12px;border:1px solid var(--line);border-radius:99px;padding:1px 8px;color:var(--mute)}
+.tag.ex{border-color:var(--ink);color:var(--ink)}
+.tag.new{border-color:var(--ok);color:var(--ok)}
+.tag.upd{border-color:var(--sug);color:var(--sug)}
+.fr{display:grid;grid-template-columns:minmax(0,1fr);gap:4px;padding:8px 0;border-bottom:1px solid var(--line)}
+.fr:last-child{border-bottom:0}
+.fh{display:flex;flex-wrap:wrap;gap:4px 8px;align-items:center;font-size:14px}
+.fh strong{font-weight:600}
+.conf{font-size:12px;font-weight:600}
+.fi{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.fi input,.fi select,.fi textarea{flex:1 1 200px;min-height:40px;border:1px solid var(--line);border-radius:8px;padding:0 10px;background:var(--card);font-size:16px}
+.fi textarea{min-height:60px;padding:8px 10px}
+.chk{display:inline-flex;gap:6px;align-items:center;min-height:40px;padding:0 10px;border:1px solid var(--line);border-radius:8px;font-size:14px}
+.chk input{width:20px;height:20px}
+.was{font-size:13px;color:var(--sug)}
+.src{border:0;background:none;padding:2px 0;color:var(--mute);text-decoration:underline;text-align:left;font-size:13px}
+.msg{font-size:13px}
+.msg.e{color:var(--err)}.msg.w{color:var(--warn)}.msg.i{color:var(--mute)}
+.al{border:1px solid var(--line);border-left:4px solid var(--line);border-radius:0;padding:8px 12px;margin-bottom:8px;background:var(--bg)}
+.al.error{border-left-color:var(--err)}.al.warning{border-left-color:var(--warn)}.al.suggestion{border-left-color:var(--sug)}
+.al .sev{font-size:12px;font-weight:600;text-transform:capitalize}
+.al.error .sev{color:var(--err)}.al.warning .sev{color:var(--warn)}.al.suggestion .sev{color:var(--sug)}
+.al p{margin:2px 0;font-size:15px}
+.al .prop{font-size:14px;color:var(--mute)}
+#block{font-size:14px;margin:8px 0 0;padding-left:18px;color:var(--err)}
+#result{margin-top:10px;padding:12px;border-radius:10px;background:var(--mint);color:#0b0b0b}
+.empty{color:var(--mute);padding:24px 0}
+</style>
+  <section class="panel" aria-live="polite">
+    <h2>2 · Review the draft</h2>
+    <div id="ops"><p class="empty">Load an example or dictate a debrief, then press Analyse. Each CRM operation appears here as a draft.</p></div>
+    <h3 style="font-size:17px;margin:16px 0 8px">Coherence Agent</h3>
+    <div id="alerts"><p class="small">Waiting for a draft to read.</p></div>
+    <h3 style="font-size:17px;margin:16px 0 8px">Reviewer comment</h3>
+    <div class="row" style="margin-top:0"><input type="text" id="cmt" placeholder="e.g. Claire confirmed the 120 licences by e-mail" style="flex:1 1 220px;min-height:44px;border:1px solid var(--line);border-radius:8px;padding:0 10px;background:var(--bg);font-size:16px"><button class="btn sm" id="addCmt">Add comment</button></div>
+    <div class="row">
+      <button class="btn main" id="post" disabled>Validate and post (all or none)</button>
+      <button class="btn sm" id="reset">Discard draft</button>
+    </div>
+    <ul id="block"></ul>
+    <div id="result" hidden></div>
+  </section>
+</div>
+
+<style>
+.below{display:grid;gap:24px;grid-template-columns:minmax(0,1fr);margin-top:24px}
+@media(min-width:1000px){.below{grid-template-columns:minmax(0,7fr) minmax(0,5fr)}}
+table{width:100%;border-collapse:collapse;font-size:14px}
+th,td{text-align:left;padding:6px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-size:12px;color:var(--mute);font-weight:500}
+tr.hl td{background:var(--new)}
+.crm h3{font-size:16px;margin:14px 0 4px}
+pre{font-size:12px;background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:10px;max-height:360px}
+#log{list-style:none;padding:0;margin:0;font-size:14px;max-height:360px;overflow:auto}
+#log li{padding:6px 0;border-bottom:1px solid var(--line)}
+#log time{color:var(--mute);margin-right:8px;font-variant-numeric:tabular-nums}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:8px}.stack td{display:flow-root;border:0;padding:2px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em}.stack td:empty{display:none}}
+</style>
+<div class="wrap below">
+  <section class="panel crm">
+    <h2>3 · Mock CRM (Salesforce-like)</h2>
+    <p class="small">Sample data. Rows created or changed by the last posting are highlighted.</p>
+    <div id="crm"></div>
+  </section>
+  <section class="panel">
+    <h2>4 · Payload and audit trail</h2>
+    <details id="payloadBox"><summary>Composite API request (preview)</summary><pre id="payload">Nothing to post yet.</pre></details>
+    <h3 style="font-size:17px;margin:16px 0 8px">Audit trail</h3>
+    <ul id="log"></ul>
+  </section>
+</div>
+</main>
+
+<script src="../../engine/s2s.js"></script>
+<script>
+{
+const $=i=>document.getElementById(i),{esc,norm,confColor,POLICY_LABEL}=S2S;
+const today=new Date();today.setHours(0,0,0,0);
+const iso=d=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+const parseD=s=>{const [y,m,d]=String(s).split('-').map(Number);return y?new Date(y,m-1,d):null};
+const fdate=s=>s?parseD(s).toLocaleDateString('en-GB',{day:'numeric',month:'short',year:'numeric'}):'—';
+const eur=n=>'€'+Number(n).toLocaleString('en-GB',{maximumFractionDigits:0});
+const MONTHS=['january','february','march','april','may','june','july','august','september','october','november','december'];
+const DAYS=['sunday','monday','tuesday','wednesday','thursday','friday','saturday'];
+const STAGES=['Prospecting','Qualification','Needs Analysis','Value Proposition','Proposal/Price Quote','Negotiation/Review','Closed Won','Closed Lost'];
+
+/* ---------- Sample CRM ---------- */
+const SEED={
+  accounts:[{Id:'001A01',Name:'Duval Industrie',City:'Lyon',Industry:'Manufacturing'},{Id:'001A02',Name:'Martin & Fils',City:'Paris',Industry:'Retail'},{Id:'001A03',Name:'Nordis Logistique',City:'Lille',Industry:'Logistics'}],
+  contacts:[{Id:'003A01',FirstName:'Paul',LastName:'Girard',Title:'CIO',AccountId:'001A01'},{Id:'003A02',FirstName:'Sophie',LastName:'Bernard',Title:'Procurement Manager',AccountId:'001A01'},{Id:'003A03',FirstName:'Claire',LastName:'Martin',Title:'Marketing Director',AccountId:'001A02'},{Id:'003A04',FirstName:'Hugo',LastName:'Lefort',Title:'COO',AccountId:'001A03'}],
+  opps:[{Id:'006A01',Name:'Duval Industrie — licences',AccountId:'001A01',StageName:'Proposal/Price Quote',Amount:64000,CloseDate:'2027-02-28',Licences__c:80,NextStep:'Send revised proposal',closePushes:2,quoteSent:false},{Id:'006A02',Name:'Nordis — fleet analytics',AccountId:'001A03',StageName:'Qualification',Amount:30000,CloseDate:'2027-04-30',Licences__c:20,NextStep:'Discovery workshop',closePushes:0,quoteSent:false}],
+  activities:[{Id:'00TA01',Type:'Task',Subject:'Prepare proposal',ActivityDate:'2026-12-10',Status:'Completed',WhoId:'003A02',WhatId:'006A01'}]
+};
+let CRM=JSON.parse(JSON.stringify(SEED)),HL=new Set(),seq=1;
+const acc=id=>CRM.accounts.find(a=>a.Id===id),con=id=>CRM.contacts.find(c=>c.Id===id),opp=id=>CRM.opps.find(o=>o.Id===id);
+const cname=c=>c?`${c.FirstName} ${c.LastName}`:'';
+
+const EX1="Just left Duval Industrie with Claire Martin, their new CFO. They want 120 licences instead of 80, budget around 95,000 euros, decision end of March. We're moving to negotiation. I need to send her the quote on Thursday and set up a technical demo with their CIO.";
+const EX2="Quick call with Paul Girard from Duval Industrie. The budget is confirmed on their side. Close date stays end of February. Remind me to call him back next Monday.";
+
+let OP=null,D=null,S={state:'empty',tx:'',comments:[],snoozed:{},active:null},LOG=[];
+function log(m){LOG.unshift({t:new Date().toLocaleTimeString('en-GB'),m});$('log').innerHTML=LOG.map(l=>`<li><time>${esc(l.t)}</time>${esc(l.m)}</li>`).join('')}
+
+/* ---------- Date helpers (relative dates are interpreted, then shown for confirmation) ---------- */
+function nextWeekday(name){const t=DAYS.indexOf(name.toLowerCase()),d=new Date(today);d.setDate(d.getDate()+((t-d.getDay()+7)%7||7));return d}
+function parseRelDate(s){
+  s=s.toLowerCase();let m;
+  if(/\btomorrow\b/.test(s)){const d=new Date(today);d.setDate(d.getDate()+1);return d}
+  if((m=s.match(/\b(monday|tuesday|wednesday|thursday|friday|saturday|sunday)\b/)))return nextWeekday(m[1]);
+  if((m=s.match(/end of (january|february|march|april|may|june|july|august|september|october|november|december)/))){const mi=MONTHS.indexOf(m[1]);let y=today.getFullYear();if(new Date(y,mi+1,0)<today)y++;return new Date(y,mi+1,0)}
+  if((m=s.match(/(\d{1,2})(?:st|nd|rd|th)?\s+(january|february|march|april|may|june|july|august|september|october|november|december)(?:\s+(\d{4}))?/))){const mi=MONTHS.indexOf(m[2]);let y=m[3]?+m[3]:today.getFullYear();let d=new Date(y,mi,+m[1]);if(!m[3]&&d<today)d=new Date(y+1,mi,+m[1]);return d}
+  return null;
+}
+const DATE_RE=/\b(on\s+|by\s+|next\s+)?(tomorrow|monday|tuesday|wednesday|thursday|friday|saturday|sunday)\b|\bend of (january|february|march|april|may|june|july|august|september|october|november|december)\b|\b\d{1,2}(?:st|nd|rd|th)?\s+(january|february|march|april|may|june|july|august|september|october|november|december)(\s+\d{4})?/i;
+
+/* ---------- Extraction (local rules for the demo) ---------- */
+function extract(t){
+  const lt=t.toLowerCase(),R={};
+  const a=CRM.accounts.find(a=>lt.includes(a.Name.toLowerCase()));
+  const account=a||null;
+  const o=account?CRM.opps.find(o=>o.AccountId===account.Id&&!/^Closed/.test(o.StageName)):null;
+  /* Contact met */
+  let m=t.match(/\bwith ([A-Z][a-zA-Z'-]+) ([A-Z][a-zA-Z'-]+)(?:,\s*(?:their|the)\s+(?:new\s+)?([A-Za-z][A-Za-z &-]{1,30}?))?(?=[.,;]|\s+from\b|$)/);
+  let person=null;
+  if(m){const [first,last,title]=[m[1],m[2],m[3]];const ex=account?CRM.contacts.find(c=>c.AccountId===account.Id&&norm(c.FirstName)===norm(first)&&norm(c.LastName)===norm(last)):null;
+    const dup=CRM.contacts.filter(c=>(!account||c.AccountId!==account.Id)&&norm(c.FirstName)===norm(first)&&norm(c.LastName)===norm(last));
+    person={first,last,title:title?title.trim():'',existing:ex||null,dup,src:m[0].replace(/^with /,'')}}
+  const kind=/\bcall\b/i.test(t)?'Call':'Meeting';
+  const whoNew=person&&!person.existing?'@newContact':person?.existing?.Id||null;
+  /* Event */
+  R.event={Subject:{value:`${kind} with ${person?person.first+' '+person.last:account?.Name||'customer'}`,source:person?.src||'',confidence:.9},ActivityDate:{value:iso(today),source:'',confidence:.9},WhoId:{value:whoNew,source:person?.src||'',confidence:person?.9:0},WhatId:{value:o?.Id||null,source:account?.Name||'',confidence:o?.9:0},Description:{value:t,source:t,confidence:1}};
+  /* Contact */
+  R.contact=person&&!person.existing?{FirstName:{value:person.first,source:person.first+' '+person.last,confidence:.95},LastName:{value:person.last,source:person.first+' '+person.last,confidence:.95},Title:{value:person.title||null,source:person.title,confidence:person.title?.85:0},AccountId:{value:account?.Id||null,source:account?.Name||'',confidence:account?.95:0}}:null;
+  R.dup=person?.dup||[];
+  /* Opportunity */
+  const op={};
+  m=t.match(/(\d+)\s+licen[cs]es(?:\s+instead of\s+(\d+))?/i);if(m)op.Licences__c={value:+m[1],source:m[0].split(' instead')[0],confidence:.95};
+  m=[...t.matchAll(/((?:around|about|roughly|approximately|up to|max(?:imum)?|no more than)\s+)?(€\s?)?(\d{1,3}(?:,\d{3})+|\d+(?:\.\d+)?)\s*(k\b)?\s*(euros?|eur\b|€)/gi)].pop();
+  if(m){let n=+m[3].replace(/,/g,'');if(m[4])n*=1000;op.Amount={value:n,source:m[0].trim(),confidence:.9}}
+  m=t.match(/\b(?:decision|close date|closing|close)\b[^.]*?(end of (?:january|february|march|april|may|june|july|august|september|october|november|december)|\d{1,2}(?:st|nd|rd|th)?\s+(?:january|february|march|april|may|june|july|august|september|october|november|december)(?:\s+\d{4})?)/i);
+  if(m){const d=parseRelDate(m[1]);if(d)op.CloseDate={value:iso(d),source:m[1],confidence:.85,interpreted:true}}
+  m=t.match(/\b(?:moving|move|moved|go|going|went|push(?:ing)?)\s+(?:on\s+)?(?:to|into)\s+(prospecting|qualification|needs analysis|value proposition|proposal|negotiation|closed won|closed lost|won|lost)/i);
+  if(m){const k=m[1].toLowerCase();const map={proposal:'Proposal/Price Quote',negotiation:'Negotiation/Review',won:'Closed Won',lost:'Closed Lost'};const v=map[k]||STAGES.find(s=>s.toLowerCase()===k);op.StageName={value:v,source:m[0],confidence:.85}}
+  R.opp=op;R.oppId=o?.Id||null;R._o=o;R.accountId=account?.Id||null;
+  /* Follow-up tasks */
+  const tasks=[];
+  for(const sent of t.split(/(?<=[.!?])\s+/)){
+    const mm=sent.match(/\b(?:i need to|i have to|i must|we need to|remind me to|don't forget to|i'll|i will)\s+(.+?)[.!?]?$/i);if(!mm)continue;
+    for(let part of mm[1].split(/\s+and\s+(?=(?:send|set|call|book|schedule|prepare|share|follow|email|e-mail|organise|organize|check|ask|update)\b)/i)){
+      const dm=part.match(DATE_RE),due=dm?parseRelDate(dm[0]):null;
+      const pname=person?person.first+' '+person.last:'';
+      let subj=part.replace(DATE_RE,'').replace(/\b(her|him|them)\b(\s*)/i,(m0,p1,sp)=>pname?pname+sp:'').replace(/\s+(on|by)\s*$/i,'').replace(/\s{2,}/g,' ').trim();
+      let who=null,whoSrc='';const tm=part.match(/\btheir\s+(CIO|CFO|CEO|CTO|COO|procurement manager|buyer)\b/i);
+      if(tm&&account){const c=CRM.contacts.find(c=>c.AccountId===account.Id&&norm(c.Title)===norm(tm[1]));if(c){who=c.Id;whoSrc=tm[0]}subj=subj.replace(tm[0],'the '+tm[1])}
+      else if(/\b(her|him)\b/i.test(part)){who=whoNew;whoSrc=part.match(/\b(her|him)\b/i)[0]}
+      subj=subj.charAt(0).toUpperCase()+subj.slice(1);
+      tasks.push({Subject:{value:subj,source:part,confidence:.85},ActivityDate:{value:due?iso(due):null,source:dm?dm[0]:'',confidence:due?.85:0,interpreted:!!due},WhoId:{value:who,source:whoSrc,confidence:who?.8:0},WhatId:{value:o?.Id||null,source:account?.Name||'',confidence:o?.9:0}});
+    }
+  }
+  R.tasks=tasks;
+  if(o&&tasks[0])R.opp.NextStep={value:tasks[0].Subject.value,source:'',confidence:.7};
+  return R;
+}
+
+/* ---------- Build the draft (guarded by the engine, shaped by the catalog) ---------- */
+const opDef=id=>OP.operations.find(o=>o.id===id);
+function guarded(raw,def,t){
+  const g=S2S.guard(raw||{},def.fields,t);
+  for(const f of def.fields){if(raw?.[f.key]?.interpreted&&g[f.key].value)g[f.key].notes.push({c:'w',m:`Relative date interpreted as ${fdate(g[f.key].value)}: confirm.`})}
+  return g;
+}
+function buildDraft(t){
+  const R=extract(t);
+  const ops=[];
+  ops.push({id:'log-meeting',def:opDef('log-meeting'),include:true,fields:guarded(R.event,opDef('log-meeting'),t)});
+  if(R.contact)ops.push({id:'new-contact',def:opDef('new-contact'),include:true,fields:guarded(R.contact,opDef('new-contact'),t),dup:R.dup});
+  if(R.oppId){const g=guarded(R.opp,opDef('update-opportunity'),t);const rec=opp(R.oppId);
+    for(const[k,x] of Object.entries(g))if(x.value!==null&&String(x.value)===String(rec[k])){x.validated=true;x.notes=[{c:'i',m:'Same as the current value: nothing will change.'}]}ops.push({id:'update-opportunity',def:opDef('update-opportunity'),include:Object.values(g).some(x=>x.value!==null),recordId:R.oppId,fields:g})}
+  R.tasks.forEach((tk,i)=>ops.push({id:'follow-ups',n:i,def:opDef('follow-ups'),include:true,fields:guarded(tk,opDef('follow-ups'),t)}));
+  return{ops,accountId:R.accountId,oppId:R.oppId,dup:R.dup,oppBefore:R.oppId?JSON.parse(JSON.stringify(opp(R.oppId))):null};
+}
+
+/* ---------- Lookups ---------- */
+function lookupOptions(f){
+  const accId=D.accountId;
+  if(f.reference==='Contact'){const o=CRM.contacts.filter(c=>!accId||c.AccountId===accId).map(c=>[c.Id,`${cname(c)} (${c.Title})`]);const nc=D.ops.find(x=>x.id==='new-contact'&&x.include);if(nc)o.unshift(['@newContact',`${nc.fields.FirstName.value||''} ${nc.fields.LastName.value||''} (new)`]);return o}
+  if(f.reference==='Opportunity')return CRM.opps.filter(o=>!accId||o.AccountId===accId).map(o=>[o.Id,o.Name]);
+  if(f.reference==='Account')return CRM.accounts.map(a=>[a.Id,a.Name]);
+  return[];
+}
+const lookupLabel=(f,v)=>{const o=lookupOptions(f).find(x=>x[0]===v);return o?o[1]:v};
+
+/* ---------- Coherence Agent ---------- */
+function agent(){
+  if(!D)return[];
+  const A=[],add=(id,sev,title,detail,proposal)=>{if(!S.snoozed[id])A.push({id,sev,title,detail,proposal})};
+  const upd=D.ops.find(x=>x.id==='update-opportunity'&&x.include),o=upd?D.oppBefore:null,F=upd?.fields;
+  const nc=D.ops.find(x=>x.id==='new-contact'&&x.include);
+  const tasks=D.ops.filter(x=>x.id==='follow-ups'&&x.include);
+  if(!D.oppId)add('no-deal','error','No open deal found for this account','The meeting cannot be linked to an opportunity.','Name the account in the debrief, or pick the deal in the Related deal field.');
+  if(nc&&D.dup?.length)add('duplicate-contact','warning','Possible duplicate contact',`${nc.fields.FirstName.value} ${nc.fields.LastName.value} already exists at ${D.dup.map(c=>acc(c.AccountId)?.Name).join(', ')} (${D.dup.map(c=>c.Title).join(', ')}).`,'Check whether this is the same person who changed company; otherwise keep the new contact.');
+  if(o&&F?.StageName?.value==='Negotiation/Review'&&!o.quoteSent){const quoteTask=tasks.find(t=>/quote/i.test(t.fields.Subject.value||''));add('stage-without-quote','warning','Negotiation before the quote is sent',`The deal moves to Negotiation/Review, but no quote has been sent yet${quoteTask?` (it is still a task${quoteTask.fields.ActivityDate.value?' for '+fdate(quoteTask.fields.ActivityDate.value):''})`:''}.`,'Keep Proposal/Price Quote until the quote is sent, or confirm that negotiation has really started.')}
+  if(o&&F?.CloseDate?.value&&F.CloseDate.value>o.CloseDate){const n=(o.closePushes||0)+1;add('close-date-pushed',n>=3?'warning':'suggestion',`Close date pushed back${n>=3?` for the ${n}${n===3?'rd':'th'} time`:''}`,`${fdate(o.CloseDate)} → ${fdate(F.CloseDate.value)}.`,n>=3?'Ask what is really blocking the decision, and record it in Next step.':'Note the reason in Next step.')}
+  if(o&&F?.Amount?.value&&F?.Licences__c?.value&&o.Amount&&o.Licences__c){const was=o.Amount/o.Licences__c,now=F.Amount.value/F.Licences__c.value,d=(now-was)/was;add('unit-price',Math.abs(d)>.15?'warning':'suggestion','Price per licence check',`${eur(was)} → ${eur(now)} per licence (${d>=0?'+':''}${Math.round(d*100)} %).`,Math.abs(d)>.15?'Check the discount or the scope before validating.':'Consistent with the previous offer.')}
+  tasks.filter(t=>!t.fields.ActivityDate.value).forEach(t=>add('task-no-date-'+t.n,'suggestion','Follow-up without a due date',`"${t.fields.Subject.value}" has no date.`,'Give it a date, for example within 5 working days.'));
+  return A;
+}
+
+/* ---------- Rendering ---------- */
+const OBJ_LABEL={'log-meeting':'Log the meeting','new-contact':'Create the new contact','update-opportunity':'Update the deal','follow-ups':'Follow-up task'};
+function fieldRow(op,f,oi){
+  const x=op.fields[f.key],v=x.value??'',ro=S.state==='posted';
+  let inp;const id=`f-${oi}-${f.key}`;
+  if(f.type==='picklist')inp=`<select id="${id}" data-op="${oi}" data-k="${f.key}" ${ro?'disabled':''}><option value="">—</option>${f.options.map(o=>`<option ${o===v?'selected':''}>${esc(o)}</option>`).join('')}</select>`;
+  else if(f.type==='lookup')inp=`<select id="${id}" data-op="${oi}" data-k="${f.key}" ${ro?'disabled':''}><option value="">—</option>${lookupOptions(f).map(([k,l])=>`<option value="${esc(k)}" ${k===v?'selected':''}>${esc(l)}</option>`).join('')}</select>`;
+  else if(f.type==='textarea')inp=`<textarea id="${id}" data-op="${oi}" data-k="${f.key}" ${ro?'disabled':''}>${esc(v)}</textarea>`;
+  else inp=`<input id="${id}" data-op="${oi}" data-k="${f.key}" type="${f.type==='number'?'number':f.type==='date'?'date':'text'}" value="${esc(v)}" ${ro?'disabled':''}>`;
+  const has=x.value!==null&&x.value!=='';
+  const rec=op.id==='update-opportunity'?D.oppBefore:null,was=rec&&rec[f.key]!==undefined?rec[f.key]:undefined;
+  const changed=rec&&has&&String(was)!==String(x.value);
+  const conf=has&&!x.validated&&f.type!=='textarea'?`<span class="conf" style="color:${confColor(x.conf)}">${Math.round(x.conf*100)} %</span>`:'';
+  const confirm=f.policy==='exact'&&has?`<label class="chk"><input type="checkbox" data-op="${oi}" data-v="${f.key}" ${x.validated?'checked':''} ${ro?'disabled':''}> Confirm</label>`:'';
+  return `<div class="fr"><div class="fh"><strong>${esc(f.label)}</strong><span class="tag ${f.policy==='exact'?'ex':''}">${POLICY_LABEL[f.policy]}</span>${conf}${changed?`<span class="was">was: ${esc(f.key==='CloseDate'?fdate(was):f.key==='Amount'?eur(was):was)}</span>`:rec&&has?'<span class="small">unchanged</span>':''}</div>
+   <div class="fi">${inp}${confirm}</div>${x.source&&f.type!=='textarea'?`<button class="src" data-src="${esc(x.source)}">Source: “${esc(x.source.length>70?x.source.slice(0,70)+'…':x.source)}”</button>`:''}${x.notes.map(n=>`<div class="msg ${n.c}">${esc(n.m)}</div>`).join('')}</div>`;
+}
+function render(){
+  renderLife();renderCRM();
+  if(!D){$('ops').innerHTML='<p class="empty">Load an example or dictate a debrief, then press Analyse. Each CRM operation appears here as a draft.</p>';$('alerts').innerHTML='<p class="small">Waiting for a draft to read.</p>';$('post').disabled=true;$('block').innerHTML='';renderPayload();return}
+  $('ops').innerHTML=D.ops.map((op,oi)=>{
+    const shown=op.id==='update-opportunity'?op.def.fields.filter(f=>op.fields[f.key].value!==null):op.def.fields;
+    const title=OBJ_LABEL[op.id]+(op.id==='follow-ups'?` ${op.n+1}`:'');
+    const act=op.id==='update-opportunity'?`<span class="tag upd">update · ${esc(opp(op.recordId)?.Name)}</span>`:`<span class="tag new">create</span>`;
+    return `<article class="op ${op.include?'':'off'}"><header><h3>${esc(title)}</h3><span class="tag">${esc(op.def.object)}</span>${act}<label class="chk" style="margin-left:auto"><input type="checkbox" data-inc="${oi}" ${op.include?'checked':''} ${S.state==='posted'?'disabled':''}> Include</label></header>
+      <div class="body">${shown.length?shown.map(f=>fieldRow(op,f,oi)).join(''):'<p class="small">No change detected for this record.</p>'}</div></article>`;
+  }).join('');
+  const A=agent();
+  $('alerts').innerHTML=A.length?A.map(a=>`<div class="al ${a.sev}"><span class="sev">${a.sev}</span><p><strong>${esc(a.title)}</strong></p><p>${esc(a.detail)}</p><p class="prop">Proposal: ${esc(a.proposal)}</p>${S.state!=='posted'?`<button class="btn sm" data-snz="${esc(a.id)}">Dismiss</button>`:''}</div>`).join(''):'<p class="small">Nothing to report.</p>';
+  const bl=blockers();
+  $('block').innerHTML=S.state==='posted'?'':bl.map(b=>`<li>${esc(b)}</li>`).join('');
+  $('post').disabled=bl.length>0||S.state==='posted';
+  renderTx();renderPayload();
+}
+function blockers(){
+  const b=[];
+  D.ops.forEach((op,oi)=>{if(!op.include)return;const name=OBJ_LABEL[op.id]+(op.id==='follow-ups'?` ${op.n+1}`:'');
+    for(const f of op.def.fields){const x=op.fields[f.key],has=x.value!==null&&x.value!=='';
+      if(op.id==='update-opportunity'&&!has)continue;
+      if(f.required&&!has)b.push(`${name}: ${f.label} missing`);
+      else if(f.policy==='exact'&&has&&!x.validated)b.push(`${name}: confirm ${f.label}`)}});
+  if(agent().some(a=>a.sev==='error'))b.push('Coherence Agent: blocking error');
+  if(!D.ops.some(o=>o.include))b.push('Nothing to post');
+  return b;
+}
+function renderLife(){
+  const steps=[['draft','Draft'],['review','In review'],['validated','Validated'],['posted','Posted']],cur=steps.findIndex(s=>s[0]===S.state);
+  $('life').innerHTML=steps.map(([k,l],i)=>`<span class="${i===cur?'on':i<cur?'done':''}">${l}</span>`).join('');
+}
+function renderTx(){
+  const t=S.tx,tv=$('tview');if(!t){tv.textContent='';return}
+  if(!S.active){tv.textContent=t;return}
+  const i=t.toLowerCase().indexOf(S.active.toLowerCase());
+  tv.innerHTML=i<0?esc(t):esc(t.slice(0,i))+`<mark class="on">${esc(t.slice(i,i+S.active.length))}</mark>`+esc(t.slice(i+S.active.length));
+}
+function table(title,cols,rows){return `<h3>${title}</h3><div class="scroll"><table class="stack"><thead><tr>${cols.map(c=>`<th>${c[0]}</th>`).join('')}</tr></thead><tbody>${rows.map(r=>`<tr class="${HL.has(r.Id)?'hl':''}">${cols.map(c=>`<td data-l="${c[0]}">${esc(c[1](r))}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`}
+function renderCRM(){
+  $('crm').innerHTML=table('Opportunities',[['Name',o=>o.Name],['Stage',o=>o.StageName],['Amount',o=>eur(o.Amount)],['Close',o=>fdate(o.CloseDate)],['Licences',o=>o.Licences__c]],CRM.opps)
+   +table('Contacts',[['Name',c=>cname(c)],['Title',c=>c.Title||''],['Account',c=>acc(c.AccountId)?.Name||'']],CRM.contacts)
+   +table('Activities',[['Type',a=>a.Type],['Subject',a=>a.Subject],['Date',a=>fdate(a.ActivityDate)],['With',a=>cname(con(a.WhoId))],['Status',a=>a.Status]],CRM.activities)
+   +table('Accounts',[['Name',a=>a.Name],['City',a=>a.City],['Industry',a=>a.Industry]],CRM.accounts);
+}
+
+/* ---------- Composite API payload (Salesforce shape) ---------- */
+const V='/services/data/vXX.X';
+function payload(){
+  if(!D)return null;
+  const req=[],ref=v=>v==='@newContact'?'@{newContact.id}':v;
+  const nc=D.ops.find(o=>o.id==='new-contact'&&o.include);
+  if(nc)req.push({method:'POST',url:`${V}/sobjects/Contact`,referenceId:'newContact',body:{FirstName:nc.fields.FirstName.value,LastName:nc.fields.LastName.value,Title:nc.fields.Title.value||undefined,AccountId:nc.fields.AccountId.value}});
+  const up=D.ops.find(o=>o.id==='update-opportunity'&&o.include);
+  if(up){const r=opp(up.recordId),body={};for(const f of up.def.fields){const v=up.fields[f.key].value;if(v!==null&&v!==''&&String(v)!==String(r[f.key]))body[f.key]=v}if(Object.keys(body).length)req.push({method:'PATCH',url:`${V}/sobjects/Opportunity/${up.recordId}`,referenceId:'opportunity',body})}
+  const ev=D.ops.find(o=>o.id==='log-meeting'&&o.include);
+  if(ev)req.push({method:'POST',url:`${V}/sobjects/Event`,referenceId:'meeting',body:{Subject:ev.fields.Subject.value,ActivityDateTime:ev.fields.ActivityDate.value+'T09:00:00Z',DurationInMinutes:60,WhoId:ref(ev.fields.WhoId.value)||undefined,WhatId:ev.fields.WhatId.value,Description:ev.fields.Description.value}});
+  D.ops.filter(o=>o.id==='follow-ups'&&o.include).forEach((t,i)=>req.push({method:'POST',url:`${V}/sobjects/Task`,referenceId:'task'+(i+1),body:{Subject:t.fields.Subject.value,ActivityDate:t.fields.ActivityDate.value||undefined,Status:'Not Started',WhoId:ref(t.fields.WhoId.value)||undefined,WhatId:t.fields.WhatId.value}}));
+  return{allOrNone:true,compositeRequest:req};
+}
+function renderPayload(){const p=payload();$('payload').textContent=p?JSON.stringify(p,null,2):'Nothing to post yet.'}
+
+/* ---------- Posting: all or none, against the mock CRM ---------- */
+function post(){
+  const p=payload(),snapshot=JSON.stringify(CRM),ids={};HL=new Set();
+  try{
+    for(const r of p.compositeRequest){
+      const b=JSON.parse(JSON.stringify(r.body).replace(/"@\{newContact\.id\}"/g,JSON.stringify(ids.newContact||'')));
+      if(r.url.endsWith('/Contact')){if(!b.LastName||!b.AccountId)throw new Error('Contact: LastName and AccountId are required');const id='003N'+String(seq++).padStart(2,'0');CRM.contacts.push({Id:id,...b});ids.newContact=id;HL.add(id)}
+      else if(r.method==='PATCH'){const o=opp(r.url.split('/').pop());if(!o)throw new Error('Opportunity not found');if(b.CloseDate&&b.CloseDate>o.CloseDate)o.closePushes=(o.closePushes||0)+1;Object.assign(o,b);HL.add(o.Id)}
+      else if(r.url.endsWith('/Event')){if(!b.WhatId)throw new Error('Event: WhatId is required');const id='00UN'+String(seq++).padStart(2,'0');CRM.activities.push({Id:id,Type:'Event',Subject:b.Subject,ActivityDate:b.ActivityDateTime.slice(0,10),Status:'Completed',WhoId:b.WhoId,WhatId:b.WhatId});ids[r.referenceId]=id;HL.add(id)}
+      else if(r.url.endsWith('/Task')){const id='00TN'+String(seq++).padStart(2,'0');CRM.activities.push({Id:id,Type:'Task',Subject:b.Subject,ActivityDate:b.ActivityDate||'',Status:b.Status,WhoId:b.WhoId,WhatId:b.WhatId});ids[r.referenceId]=id;HL.add(id)}
+    }
+  }catch(e){CRM=JSON.parse(snapshot);HL=new Set();log(`Posting failed, nothing written (all or none): ${e.message}`);$('result').hidden=false;$('result').textContent='Posting failed: nothing was written. '+e.message;render();return}
+  S.state='posted';
+  log(`Posted in one transaction: ${p.compositeRequest.length} operation(s). Ids: ${Object.entries(ids).map(([k,v])=>k+'='+v).join(', ')}.`);
+  $('result').hidden=false;$('result').textContent=`Posted to the mock CRM in one transaction: ${p.compositeRequest.length} operations. Highlighted rows below are new or changed.`;
+  render();
+}
+
+/* ---------- Events ---------- */
+function analyse(){
+  const t=$('tx').value.trim();if(!t)return;
+  S.tx=t;S.state='draft';S.snoozed={};S.active=null;S.comments=[];$('result').hidden=true;HL=new Set();
+  D=buildDraft(t);
+  const n=D.ops.filter(o=>o.include).length;
+  log(`Dictation received (${t.split(/\s+/).length} words): draft with ${n} operation(s) — ${D.ops.map(o=>o.def.object).join(', ')}.`);
+  $('engine').textContent=`Operation: ${OP.title} (composite) · catalog v${OP.version} · ${n} operations drafted`;
+  render();
+}
+$('go').onclick=analyse;
+$('ex1').onclick=()=>{$('tx').value=EX1};
+$('ex2').onclick=()=>{$('tx').value=EX2};
+$('reset').onclick=()=>{if(D&&S.state!=='posted')log('Draft discarded.');D=null;S.state='empty';$('result').hidden=true;render()};
+const toReview=()=>{if(S.state==='draft'){S.state='review'}};
+$('ops').addEventListener('change',e=>{
+  const el=e.target,oi=el.dataset.op??el.dataset.inc;if(oi===undefined||!D)return;const op=D.ops[+oi];
+  if(el.dataset.inc!==undefined){op.include=el.checked;log(`${OBJ_LABEL[op.id]}: ${el.checked?'included':'excluded'}.`)}
+  else if(el.dataset.v){op.fields[el.dataset.v].validated=el.checked;log(`${OBJ_LABEL[op.id]} · ${el.dataset.v}: ${el.checked?'confirmed':'confirmation removed'}.`)}
+  else if(el.dataset.k){const f=op.def.fields.find(f=>f.key===el.dataset.k),x=op.fields[f.key];let v=el.value;if(f.type==='number')v=v===''?null:+v;if(v==='')v=null;
+    log(`${OBJ_LABEL[op.id]} · ${f.label}: "${x.value??'—'}" → "${v??'—'}" (edited by reviewer).`);x.value=v;x.conf=1;x.notes=[];x.source='';x.validated=v!==null}
+  toReview();render();
+});
+$('ops').addEventListener('click',e=>{const b=e.target.closest('[data-src]');if(b){S.active=S.active===b.dataset.src?null:b.dataset.src;renderTx();$('tview').scrollIntoView({block:'nearest',behavior:'smooth'})}});
+$('alerts').addEventListener('click',e=>{const b=e.target.closest('[data-snz]');if(!b)return;const a=agent().find(x=>x.id===b.dataset.snz);S.snoozed[b.dataset.snz]=1;log(`Alert dismissed by reviewer: "${a?.title}".`);toReview();render()});
+$('addCmt').onclick=()=>{const v=$('cmt').value.trim();if(!v||!D)return;S.comments.push(v);log(`Comment: ${v}`);$('cmt').value='';toReview();render()};
+$('post').onclick=()=>{if(!D||blockers().length)return;S.state='validated';renderLife();log('Draft validated by reviewer.');setTimeout(post,400)};
+
+/* ---------- Voice: browser speech (Chrome / Edge) ---------- */
+(async()=>{
+  const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+  const brave=!!(navigator.brave&&await navigator.brave.isBrave?.().catch(()=>false));
+  if(!SR||brave)return;
+  const mic=$('mic'),r=new SR();let on=false,base='';r.lang='en-GB';r.continuous=true;r.interimResults=true;mic.hidden=false;
+  const set=v=>{on=v;mic.dataset.on=v;mic.textContent=v?'■ Stop':'🎙 Dictate'};
+  r.onresult=ev=>{let f='',p='';for(let i=ev.resultIndex;i<ev.results.length;i++){const x=ev.results[i];if(x.isFinal)f+=x[0].transcript;else p+=x[0].transcript}if(f)base=(base+' '+f).trim();$('tx').value=(base+' '+p).trim()};
+  r.onend=()=>set(false);r.onerror=ev=>{set(false);$('engine').textContent='Voice input: '+ev.error+(location.protocol==='file:'?' (open the demo from a web address)':'')};
+  mic.onclick=()=>{if(on){r.stop();return}base=$('tx').value.trim();try{r.start();set(true)}catch(e){}};
+})();
+
+/* ---------- Boot: load the operation from the catalog ---------- */
+render();
+S2S.loadOperation('meeting-debrief','../../catalog/').then(op=>{OP=op;$('engine').textContent=`Operation: ${op.title} (composite) · catalog v${op.version}`}).catch(e=>{$('ops').innerHTML=`<p class="empty">Could not load the operation catalog (${esc(e.message)}). Open the demo from a web address — the live demo, or <code>python -m http.server</code> at the repo root — not from a file on disk.</p>`;$('go').disabled=true});
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,55 @@
+{
+  "id": "purchase-requisition",
+  "version": "0.1.0",
+  "title": "Create a purchase requisition",
+  "domain": "procurement",
+  "intent": {
+    "description": "A requester expresses a purchasing need: what, how many, for whom, by when, on which budget.",
+    "examples": [
+      "I need 40 laptops for the data team in Lyon, budget around 50k, before mid-February.",
+      "Same as the Lyon data team order from September, but 40 laptops this time."
+    ]
+  },
+  "target": {
+    "system": "SAP S/4HANA (example mapping, to be verified per landscape)",
+    "api": { "type": "OData / BAPI", "service": "API_PURCHASEREQ_PROCESS_SRV", "bapi": "BAPI_PR_CREATE" },
+    "draft": "native: the requisition is created and waits for approval through its release strategy",
+    "screens": {
+      "transaction": "ME51N",
+      "steps": [
+        "Header: header note",
+        "Item overview: short text, quantity, delivery date, plant",
+        "Account assignment: cost center",
+        "Source of supply: desired / fixed vendor"
+      ]
+    }
+  },
+  "fields": [
+    { "key": "subject", "label": "Subject of the request", "type": "text", "policy": "inferred", "required": true },
+    { "key": "category", "label": "Purchase category", "type": "select", "policy": "inferred", "required": true,
+      "options": ["IT hardware", "Software", "Consulting services", "Furniture", "Office supplies", "Transport & logistics"] },
+    { "key": "quantity", "label": "Quantity", "type": "number", "policy": "exact", "required": true },
+    { "key": "budget", "label": "Maximum budget excl. tax (€)", "type": "number", "policy": "exact", "required": true },
+    { "key": "delivery", "label": "Delivery no later than", "type": "date", "policy": "exact", "required": true, "inheritable": false },
+    { "key": "site", "label": "Delivery site", "type": "select", "policy": "inferred", "required": true, "reference": "sites" },
+    { "key": "cost_centre", "label": "Cost centre", "type": "select", "policy": "exact", "required": true, "reference": "costCentres" },
+    { "key": "urgency", "label": "Urgency", "type": "select", "policy": "inferred", "required": false, "options": ["Low", "Normal", "High"], "inheritable": false },
+    { "key": "requirements", "label": "Technical requirements", "type": "text", "policy": "inferred", "required": false },
+    { "key": "certifications", "label": "Supplier certifications", "type": "text", "policy": "inferred", "required": false },
+    { "key": "cert_mandatory", "label": "Certifications mandatory?", "type": "select", "policy": "free", "required": false,
+      "options": ["No (preferred)", "Yes (eliminatory)"] },
+    { "key": "supplier", "label": "Preferred supplier", "type": "text", "policy": "free", "required": false, "reference": "suppliers" },
+    { "key": "comment", "label": "Comment", "type": "text", "policy": "free", "required": false, "inheritable": false }
+  ],
+  "rules": [
+    { "id": "envelope", "severity": "error", "text": "Budget must not exceed the remaining envelope of the cost centre." },
+    { "id": "envelope-high", "severity": "warning", "text": "Warn above 80 % of the remaining envelope." },
+    { "id": "delivery-past", "severity": "error", "text": "Delivery date cannot be in the past." },
+    { "id": "delivery-short", "severity": "warning", "text": "Warn when delivery is less than 10 days away." },
+    { "id": "strict-supplier", "severity": "warning", "profile": "strict", "text": "Above €25,000 in Strict profile: name a preferred supplier or justify the competitive bid." }
+  ],
+  "action": {
+    "type": "query",
+    "description": "Shortlist suppliers able to deliver: category, delivery site, lead time vs delivery date, order ceiling, certifications."
+  }
+}
