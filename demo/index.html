@@ -77,6 +77,7 @@ mark.on{background:var(--mint);color:#0b0b0b;outline:2px solid #0b0b0b}
       <textarea id="tx" placeholder="I need…"></textarea>
       <div class="row">
         <button class="btn" id="mic" hidden data-on="false">🎙 Dictate</button>
+        <select id="veng" class="pick" hidden aria-label="Voice engine" style="flex:0 1 auto"></select>
         <button class="btn main" id="go">Analyse</button>
       </div>
       <div class="row small">Examples:
@@ -610,30 +611,78 @@ $('submit').onclick=()=>{
   render();
 };
 
-/* ---------- Voice: page capability, else the browser's Web Speech API ---------- */
+/* ---------- Voice: Claude dictation, else browser speech (Chrome/Edge) or Whisper running in the browser ---------- */
 (async()=>{
-  const mic=$('mic');let base='',on=false;
-  const setOn=v=>{on=v;mic.dataset.on=v;mic.textContent=v?'■ Stop':'🎙 Dictate';if(!v&&base)log('Voice dictation finished.')};
+  const mic=$('mic'),sel=$('veng');let base='',on=false;
+  const say=m=>{$('engine').textContent=m};
+  const setOn=v=>{on=v;mic.dataset.on=v;mic.textContent=v?'■ Stop':'🎙 Dictate'};
   const d=await Promise.race([window.claude?.use?.('dictation')??Promise.resolve(null),new Promise(r=>setTimeout(()=>r(null),3000))]).catch(()=>null);
   if(d){
     mic.hidden=false;
     d.onPartial(({text})=>{$('tx').value=(base+' '+text).trim()});
     d.onFinal(({text})=>{base=(base+' '+text).trim();$('tx').value=base});
-    d.onState(({state})=>setOn(state==='listening'));
+    d.onState(({state})=>{setOn(state==='listening');if(state!=='listening'&&base)log('Voice dictation finished.')});
     mic.onclick=()=>{if(on){d.stop().catch(()=>{});return}base=$('tx').value.trim();d.start().catch(e=>{if(String(e?.code||e?.message).includes('not_granted'))mic.hidden=true})};
     return;
   }
   const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
   const isBrave=!!(navigator.brave&&await navigator.brave.isBrave?.().catch(()=>false));
-  if(!SR||isBrave){mic.hidden=false;mic.onclick=()=>{$('engine').textContent=isBrave?'Brave does not provide the speech recognition service that Chrome and Edge use, so voice input cannot work here. Open this page in Chrome or Edge, or type your need. (The self-hosted version will use Whisper and work in any browser.)':'This browser has no built-in speech recognition. Use Chrome or Edge, or type your need.'};return}
-  const rec=new SR();rec.lang='en-GB';rec.continuous=true;rec.interimResults=true;
-  rec.onresult=ev=>{let fin='',part='';for(let i=ev.resultIndex;i<ev.results.length;i++){const r=ev.results[i];if(r.isFinal)fin+=r[0].transcript;else part+=r[0].transcript}if(fin)base=(base+' '+fin).trim();$('tx').value=(base+' '+part).trim()};
-  const say=m=>{$('engine').textContent=m};
-  const ERR={'not-allowed':location.protocol==='file:'?'Microphone blocked: browsers do not allow voice input on a file opened from your disk. Open the demo from a web address (GitHub Pages or a local server, see the README).':'Microphone blocked: allow it in the address bar (lock icon → Microphone → Allow), then try again.','service-not-allowed':'Voice input is disabled in this browser. Use Chrome or Edge.','network':'Voice input needs an internet connection (the browser sends the audio to its speech service).','no-speech':'No speech heard. Click Dictate and speak.','audio-capture':'No microphone found.'};
-  rec.onend=()=>setOn(false);rec.onerror=ev=>{setOn(false);say(ERR[ev.error]||('Voice input error: '+ev.error))};
-  mic.hidden=false;
-  if(location.protocol==='file:')say('Note: voice input usually does not work on a file opened from your disk. Typing and the examples work.');
-  mic.onclick=()=>{if(on){rec.stop();return}base=$('tx').value.trim();try{rec.start();setOn(true);say('Listening… speak, then click Stop.')}catch(e){say('Voice input could not start: '+e.message)}};
+  const browserOK=!!SR&&!isBrave;
+  const canRecord=!!(navigator.mediaDevices?.getUserMedia&&window.MediaRecorder);
+  if(!browserOK&&!canRecord)return;
+  sel.innerHTML=(browserOK?'<option value="browser">Browser speech (Chrome / Edge)</option>':'')+(canRecord?'<option value="whisper">Whisper on your device (private, any browser)</option>':'');
+  sel.value=browserOK?'browser':'whisper';sel.hidden=false;mic.hidden=false;
+
+  /* Engine 1: the browser's speech service */
+  let sr=null;
+  if(browserOK){
+    sr=new SR();sr.lang='en-GB';sr.continuous=true;sr.interimResults=true;
+    const ERR={'not-allowed':location.protocol==='file:'?'Microphone blocked: browsers do not allow browser speech on a file opened from disk. Choose Whisper, or open the demo from its web address.':'Microphone blocked: allow it in the address bar (lock icon → Microphone → Allow), then try again.','service-not-allowed':'Browser speech is disabled here. Choose Whisper.','network':'Browser speech needs an internet connection. Choose Whisper to work offline.','no-speech':'No speech heard. Click Dictate and speak.','audio-capture':'No microphone found.'};
+    sr.onresult=ev=>{let fin='',part='';for(let i=ev.resultIndex;i<ev.results.length;i++){const r=ev.results[i];if(r.isFinal)fin+=r[0].transcript;else part+=r[0].transcript}if(fin)base=(base+' '+fin).trim();$('tx').value=(base+' '+part).trim()};
+    sr.onend=()=>{if(on&&sel.value==='browser'){setOn(false);if(base)log('Voice dictation finished (browser speech).')}};
+    sr.onerror=ev=>{setOn(false);say(ERR[ev.error]||('Voice input error: '+ev.error))};
+  }
+
+  /* Engine 2: Whisper in the browser (transformers.js). The model downloads once, then audio never leaves the device. */
+  const TJS='https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.0.2';
+  const MODEL='Xenova/whisper-base';
+  let asrP=null,recorder=null,chunks=[],stream=null;
+  const loadAsr=()=>asrP??=(async()=>{
+    const {pipeline}=await import(TJS);
+    const seen={};
+    return pipeline('automatic-speech-recognition',MODEL,{progress_callback:p=>{if(p.status==='progress'&&p.total){seen[p.file]=[p.loaded,p.total];const l=Object.values(seen).reduce((a,v)=>a+v[0],0),t=Object.values(seen).reduce((a,v)=>a+v[1],0);if(!on)say(`Downloading Whisper (one time only): ${(l/1e6).toFixed(0)} / ${(t/1e6).toFixed(0)} MB`)}}});
+  })().catch(e=>{asrP=null;throw e});
+  async function whisperStart(){
+    stream=await navigator.mediaDevices.getUserMedia({audio:true});
+    chunks=[];recorder=new MediaRecorder(stream);
+    recorder.ondataavailable=e=>{if(e.data.size)chunks.push(e.data)};
+    recorder.onstop=whisperTranscribe;
+    recorder.start();setOn(true);say('Recording… click Stop when you are done.');
+    loadAsr().catch(()=>{});
+  }
+  async function whisperTranscribe(){
+    stream?.getTracks().forEach(t=>t.stop());setOn(false);
+    try{
+      say(asrP?'Transcribing on your device…':'Loading Whisper…');
+      const ac=new AudioContext({sampleRate:16000});
+      const audio=await ac.decodeAudioData(await new Blob(chunks).arrayBuffer());ac.close();
+      const asr=await loadAsr();say('Transcribing on your device…');
+      const out=await asr(audio.getChannelData(0),{task:'transcribe',chunk_length_s:30,stride_length_s:5});
+      const text=String(out?.text||'').trim();
+      if(!text){say('Nothing was heard. Try again, closer to the microphone.');return}
+      base=(base+' '+text).trim();$('tx').value=base;
+      say('Transcribed by Whisper on your device: the audio was not sent anywhere.');log('Voice dictation transcribed on device (Whisper).');
+    }catch(e){say('Whisper could not run here: '+(e?.message||e)+'. Type your need or use Chrome / Edge.')}
+  }
+
+  sel.onchange=()=>{if(sel.value==='whisper'&&!asrP)say('Whisper selected: the model (about 80 MB) downloads the first time you dictate, then stays in your browser cache.')};
+  mic.onclick=async()=>{
+    if(on){if(sel.value==='browser')sr.stop();else recorder?.state==='recording'&&recorder.stop();return}
+    base=$('tx').value.trim();
+    if(sel.value==='browser'){try{sr.start();setOn(true);say('Listening… speak, then click Stop.')}catch(e){say('Voice input could not start: '+e.message)}return}
+    try{await whisperStart()}catch(e){setOn(false);say(e?.name==='NotAllowedError'?'Microphone blocked: allow it in the address bar, then try again.':'Could not start recording: '+(e?.message||e))}
+  };
+  if(isBrave)say('Brave has no browser speech service: voice input uses Whisper on your device.');
 })();
 
 /* ---------- Restore after reload ---------- */

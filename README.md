@@ -2,18 +2,24 @@
 
 **Say what you need. Validate what matters.**
 
+### [▶ Try the live demo](https://lazurens2.github.io/speak-to-structure/demo/)
+
 Speak-to-Structure turns a spoken (or free-text) description of a business need into a **structured, checked and ranked business form**, then into an **action** — for example, a shortlist of suppliers able to deliver. The person stays in charge: validation is always a deliberate human act.
 
 > Status: early stage. A working demo of the procurement case is in [`demo/`](demo/); the self-hosted engine (Whisper + local LLM) is being built in the open. Star or watch the repo to follow along.
 
 ## Try the demo
 
-The demo is a single HTML file with no dependencies. Open it in **Chrome or Edge** from a web address: browsers block the microphone on a file opened from disk (`file://`), so voice input only works when the page is served.
+The demo is a single HTML file with no build step: [open the live demo](https://lazurens2.github.io/speak-to-structure/demo/), or serve the repo locally (`python -m http.server 8000`, then http://localhost:8000/demo/).
 
-- **Easiest:** the GitHub Pages version (link below once enabled).
-- **Locally:** in the repo folder, run `python -m http.server 8000` and open http://localhost:8000/demo/.
+**Voice input** offers two engines:
 
-Typing and the built-in examples work everywhere, even from a downloaded file.
+| Engine | Browsers | Privacy | Notes |
+|---|---|---|---|
+| **Browser speech** | Chrome, Edge | Audio goes to the browser vendor's speech service | Instant, live text; needs internet |
+| **Whisper on your device** | Any recent browser (Brave, Firefox, Safari included) | Audio never leaves your machine | Open-source Whisper via [transformers.js](https://github.com/huggingface/transformers.js); ~80 MB model downloaded once, then cached; transcribes after you stop |
+
+Browsers block the microphone on a file opened from disk (`file://`): use the live demo or a local server. Typing and the built-in examples work everywhere.
 
 1. Pick an example (**New request**, **Same as…, but 40**, **Exactly the same as…**), type your own, or click **🎙 Dictate** (voice uses your browser's built-in speech recognition). You can also start from a past request in the picker.
 2. Click **Analyse**: fields are extracted, ranked for review and checked.
@@ -121,6 +127,7 @@ The heart of the project is the **annotated schema**: each field declares its po
 
 - [x] Clickable prototype of the procurement case (`demo/`)
 - [x] English demo with the Coherence Agent (Commit / Explore modes, Assist Dial, alert dismissal)
+- [x] Whisper running in the browser (private voice input, any browser)
 - [x] Same-As Pre-fill (reference resolution by similarity, Clone-with-Delta)
 - [ ] Annotated schema format (JSON Schema + policy annotations)
 - [ ] Backend: faster-whisper + Ollama, No-Invention Rule enforced server-side
