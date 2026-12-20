@@ -63,20 +63,31 @@ textarea{width:100%;min-height:170px;border:1px solid var(--line);border-radius:
 mark{background:light-dark(#e3fbec,#1e3a2a);color:inherit;border-radius:3px;padding:0 2px}
 mark.on{background:var(--mint);color:#0b0b0b;outline:2px solid #0b0b0b}
 #engine{margin-top:10px}
+.pick{min-height:40px;border:1px solid var(--line);border-radius:8px;padding:0 8px;background:var(--bg);font-size:16px;flex:1 1 220px}
+.ref{margin-top:12px;padding:12px;border-radius:10px;border:2px solid var(--sug)}
+.ref h3{font-size:16px;margin-bottom:6px;color:var(--sug)}
+.ref p{margin:4px 0}
 </style>
 <main>
 <div class="wrap grid">
   <section class="left">
     <div class="panel">
       <h2>1 · Speak</h2>
-      <label for="tx" class="small">Use the mic button or type your need.</label>
+      <label for="tx" class="small">Use the mic button or type your need. You can also say "same as…" to start from a past request (sample history).</label>
       <textarea id="tx" placeholder="I need…"></textarea>
       <div class="row">
         <button class="btn" id="mic" hidden data-on="false">🎙 Dictate</button>
-        <button class="btn" id="ex">Load example</button>
         <button class="btn main" id="go">Analyse</button>
       </div>
+      <div class="row small">Examples:
+        <button class="btn sm" id="ex">New request</button>
+        <button class="btn sm" id="ex2">Same as…, but 40</button>
+        <button class="btn sm" id="ex3">Exactly the same as…</button>
+      </div>
+      <div class="row"><label for="refpick" class="small">Or start from a past request</label>
+        <select id="refpick" class="pick"><option value="">— choose —</option><option value="PR-2041">PR-2041 · Lyon data team onboarding (Sarah Martin, Sep 2026)</option><option value="PR-1987">PR-1987 · Marketing laptop refresh (Karim Benali, Jun 2026)</option><option value="PR-2066">PR-2066 · Lille HR office chairs (Julie Lefebvre, Oct 2026)</option><option value="PR-2079">PR-2079 · Warehouse rugged tablets (Thomas Girard, Nov 2026)</option></select></div>
       <div id="engine" class="small"></div>
+      <div id="refbox"></div>
       <div id="tview" aria-label="Dictation with sources highlighted"></div>
     </div>
 
@@ -201,6 +212,16 @@ const SUP=[
  {n:'SoftLicence',cat:'Software',sites:SITES,cert:['ISO 27001'],lead:3,max:300000,frame:true},
  {n:'Martin Stationery',cat:'Office supplies',sites:['Paris','Lille'],cert:[],lead:4,max:10000,frame:false}
 ];
+/* Past requests: the references a "same as…" dictation can point to */
+const HISTORY=[
+ {id:'PR-2041',title:'Lyon data team onboarding',date:'2026-09-14',requester:'Sarah Martin',team:'data team',f:{subject:'Laptops for the Lyon data team onboarding',category:'IT hardware',quantity:25,budget:33000,site:'Lyon',cost_centre:'CC-4410',requirements:'32 GB of RAM, 14-inch screen, docking station',certifications:'ISO 14001',cert_mandatory:'No (preferred)',supplier:'Nordis IT'}},
+ {id:'PR-1987',title:'Marketing laptop refresh',date:'2026-06-02',requester:'Karim Benali',team:'marketing team',f:{subject:'Laptop refresh for the marketing team',category:'IT hardware',quantity:10,budget:9500,site:'Paris',cost_centre:'CC-3105',requirements:'16 GB of RAM, 13-inch screen',supplier:'Bureau Direct Pro'}},
+ {id:'PR-2066',title:'Lille HR office chairs',date:'2026-10-21',requester:'Julie Lefebvre',team:'HR team',f:{subject:'Ergonomic chairs for the Lille HR office',category:'Furniture',quantity:30,budget:7800,site:'Lille',cost_centre:'CC-2200',requirements:'ergonomic, adjustable armrests',certifications:'EcoVadis',cert_mandatory:'No (preferred)',supplier:'Atelier Mobilia'}},
+ {id:'PR-2079',title:'Warehouse rugged tablets',date:'2026-11-18',requester:'Thomas Girard',team:'operations team',f:{subject:'Rugged tablets for the Nantes warehouse',category:'IT hardware',quantity:15,budget:18000,site:'Nantes',cost_centre:'CC-5120',requirements:'rugged, 10-inch screen, 4G',certifications:'ISO 27001',cert_mandatory:'No (preferred)',supplier:'Hexa Systems'}}
+];
+const NON_INHERIT=['delivery','urgency','comment'];
+const SAME_AS=/(same as|same order as|same thing as|exactly the same|identical to|just like|copy of|as last time|repeat (?:the|our|last)|re-?order)/i;
+const monYr=d=>parseD(d).toLocaleDateString('en-GB',{month:'short',year:'numeric'});
 
 /* ---------- Annotated schema: each field carries its control policy ---------- */
 const F=[
@@ -220,10 +241,12 @@ const F=[
 ];
 const POL={exact:'Exact · confirmation required',inferred:'Inferred',free:'Free'};
 const EXAMPLE="I need 40 laptops for the data team joining in March. Budget around 50,000 euros excluding tax. Delivery to our Lyon site before 15 February 2027, charged to cost centre CC-4410. They need 32 GB of RAM and a 14-inch screen, ideally from an ISO 14001 certified supplier. It's fairly urgent.";
+const EXAMPLE2="Same as the Lyon data team order from September, but 40 laptops this time. Delivery before 15 February 2027. It's fairly urgent.";
+const EXAMPLE3="Exactly the same order as Karim's in June, delivered before 29 January 2027.";
 const APPROX=/(around|about|roughly|approximately|ballpark|up to|max(imum)?|no more than|~)/i;
 const LEVEL={quiet:['error'],balanced:['error','warning'],proactive:['error','warning','suggestion']};
 
-let S={mode:'commit',prof:'perm',dial:'balanced',tx:'',fields:{},log:[],active:null,done:false,snoozed:{},llmAlerts:[]};
+let S={mode:'commit',prof:'perm',dial:'balanced',tx:'',fields:{},base:null,ref:null,log:[],active:null,done:false,snoozed:{},llmAlerts:[]};
 const hot=window.claude?.hot;
 let sampleP=null;
 const getSample=()=>sampleP??=Promise.race([window.claude?.use?.('sample')??Promise.resolve(null),new Promise(r=>setTimeout(()=>r(null),4000))]).catch(()=>null);
@@ -273,6 +296,7 @@ Rules:
 - An approximate value ("around", "roughly") is still extracted but with confidence <= 0.6.
 - Dates as YYYY-MM-DD, numbers without units, selects: exactly one of the allowed values.
 - Field not mentioned: value=null.
+- If the dictation refers to a past request ("same as…", "exactly the same as…"), extract ONLY what is explicitly said or changed; leave everything else null (it will be inherited from the reference).
 Dictation:
 """${t}"""`,{modelTier:'default'});
 }
@@ -292,6 +316,49 @@ function guard(raw,t){
     out[f.k]={value:v,source:v!==null?src:'',conf:v!==null?c:0,validated:false,notes};
   }
   return out;
+}
+
+/* ---------- Same-As Pre-fill: resolve the reference, then Clone-with-Delta ---------- */
+const STOP=new Set('the and for from with this that order same exactly last time our but just like copy delivered delivery before after please need want laptops laptop its it\'s'.split(' '));
+function findReference(t){
+  if(!SAME_AS.test(t))return null;
+  const lt=t.toLowerCase(),words=new Set(lt.match(/[a-zà-ÿ0-9-]{3,}/g)?.filter(w=>!STOP.has(w))||[]);
+  const has=w=>w&&words.has(String(w).toLowerCase());
+  const recent=[...HISTORY].sort((a,b)=>b.date.localeCompare(a.date))[0].id;
+  const cands=HISTORY.map(h=>{
+    let sc=0;const why=[];
+    if(lt.includes(h.id.toLowerCase())){sc=1;why.push('request number')}
+    const [first,last]=h.requester.toLowerCase().split(' ');
+    if(has(first)||has(last)||lt.includes(first+"'s")){sc+=.5;why.push('requester '+h.requester)}
+    const team=h.team.split(' ')[0];if(has(team)){sc+=.3;why.push(h.team)}
+    if(has(h.f.site)){sc+=.2;why.push('site '+h.f.site)}
+    const mon=parseD(h.date).toLocaleDateString('en-GB',{month:'long'}).toLowerCase();if(has(mon)){sc+=.2;why.push(mon)}
+    const items=(h.f.subject+' '+h.f.requirements).toLowerCase().match(/[a-z]{4,}/g)||[];if(items.some(w=>has(w)&&!STOP.has(w))){sc+=.15;why.push('same items')}
+    if(/last time|last order|repeat (?:the|our|last)|re-?order/i.test(t)&&h.id===recent){sc+=.25;why.push('most recent')}
+    return{id:h.id,score:Math.min(1,Math.round(sc*100)/100),why};
+  }).filter(c=>c.score>0).sort((a,b)=>b.score-a.score);
+  return cands.length?{id:cands[0].id,score:cands[0].score,cands,auto:true}:{id:null,score:0,cands:[],auto:true};
+}
+function merge(){
+  const out=JSON.parse(JSON.stringify(S.base));
+  const pr=HISTORY.find(h=>h.id===S.ref?.id);if(!pr)return out;
+  const qd=out.quantity.value,src=`${pr.id} · ${pr.title} (${pr.requester}, ${monYr(pr.date)})`;
+  for(const f of F){
+    const k=f.k,x=out[k],rv=pr.f[k];
+    if(NON_INHERIT.includes(k)){if(k==='delivery'&&x.value===null)x.notes.push({c:'i',m:'Not inherited: dates are never copied from a past request.'});continue}
+    if(x.value!==null){if(rv!==undefined&&rv!==''&&String(rv)!==String(x.value)){x.delta=rv;x.notes.push({c:'i',m:`Changed vs ${pr.id}: was "${rv}".`})}continue}
+    if(k==='budget'&&qd!==null&&qd!==pr.f.quantity){x.notes.push({c:'i',m:`Not inherited: the quantity changed (${pr.f.quantity} → ${qd}). See the agent's estimate.`});continue}
+    if(rv===undefined||rv==='')continue;
+    out[k]={value:rv,source:'',inh:pr.id,conf:Math.min(.95,Math.max(.5,S.ref.score)*.95),validated:false,notes:[{c:'i',m:`Inherited from ${src}.`}]};
+  }
+  return out;
+}
+function useRef(id,score,why){
+  if(!S.base)S.base=guard({},S.tx||'');
+  const prev=S.ref;S.ref={...(prev||{cands:[]}),id,score,auto:why==='auto'};
+  S.fields=merge();S.llmAlerts=[];
+  const pr=HISTORY.find(h=>h.id===id);
+  log(id?`Reference ${why==='auto'?'matched':'chosen'}: ${pr.id} · ${pr.title} (${Math.round(score*100)} % match). ${F.filter(f=>S.fields[f.k].inh).length} field(s) inherited.`:'Reference removed: form rebuilt from the dictation only.');
 }
 
 /* ---------- Field-level checks and status ---------- */
@@ -350,6 +417,15 @@ function coherence(){
   if(!Object.keys(S.fields).length)return A;
   const b=+g('budget'),q=+g('quantity'),cat=g('category'),j=daysLeft(),cc=CC[g('cost_centre')],urg=g('urgency');
   const sl=shortlist();
+  const pr=HISTORY.find(h=>h.id===S.ref?.id);
+  if(pr){
+    const rq=pr.f.quantity,rb=pr.f.budget;
+    if(q&&rq&&q!==rq&&rb&&!b){const est=Math.round(rb/rq*q/100)*100;add('ref-scaled','warning','Budget to re-estimate after the quantity change',`${pr.id} paid ${eur(rb)} for ${rq} units (${eur(rb/rq)} each). For ${q} units that scales to about ${eur(est)}${cc?`, ${Math.round(est/cc.left*100)} % of what is left on ${g('cost_centre')}`:''}.`,`Use ${eur(est)} as the maximum budget, or say a figure: the budget is an exact field and will not be filled for you.`)}
+    const sup=g('supplier'),s=SUP.find(x=>x.n===sup);
+    if(s&&!sl.ok.some(o=>o.s.n===sup)){const k=sl.ko.find(o=>o.s.n===sup);add('ref-supplier','warning',`Inherited supplier ${sup} no longer fits`,`It was used for ${pr.id}, but today it is excluded: ${k?k.out:'not in this category'}.`,sl.ok[0]?`Switch to ${sl.ok[0].s.n}, or relax the constraint.`:'Relax a constraint or pick another supplier.')}
+    if(S.ref.score<.6)add('ref-weak','warning','Uncertain reference match',`${pr.id} matches your words at only ${Math.round(S.ref.score*100)} %.`,'Check the reference in the Same-As box, or pick another one.');
+    const ageM=(today-parseD(pr.date))/864e5/30;if(ageM>5&&g('budget')&&q===rq)add('ref-old','suggestion','Prices may have moved',`${pr.id} is ${Math.round(ageM)} months old and the budget is copied as is.`,'Ask the supplier for an updated quote before submitting.');
+  }
   if(cc&&b>cc.left)add('envelope','error','Budget above the cost centre envelope',`${eur(b)} requested, ${eur(cc.left)} left on ${g('cost_centre')}.`,'Reduce the quantity, split the order over two periods, or charge part of it to another cost centre.');
   if(cat&&g('site')&&sl.ok.length===0)add('no-supplier','error','No supplier can fulfil this request',`All ${sl.ko.length} suppliers of the category are excluded: ${sl.ko.map(k=>k.out).join('; ')}.`,'Relax one constraint: delivery date, mandatory certifications or order size.');
   if(urg==='High'&&j!==null&&j>45)add('urgency-vs-date','warning','Urgency and delivery date do not match',`Marked urgent, but the delivery date is in ${j} days.`,'Either lower the urgency to Normal or bring the delivery date forward.');
@@ -358,7 +434,7 @@ function coherence(){
   if(bench&&b&&q){const u=b/q;if(u<bench.unitMin)add('unit-low','warning','Unit budget looks low',`${eur(u)} per unit, below the usual range for a ${bench.label} (${eur(bench.unitMin)}–${eur(bench.unitMax)}).`,`Check the specification or raise the budget to at least ${eur(bench.unitMin*q)}.`);else if(u>bench.unitMax)add('unit-high','warning','Unit budget looks high',`${eur(u)} per unit, above the usual range (${eur(bench.unitMin)}–${eur(bench.unitMax)}).`,'Check whether accessories, services or licences are included.')}
   if(sl.ok.length===1)add('single-supplier','warning','Only one supplier left',`${sl.ok[0].s.n} is the only one passing the filters: no competition.`,'Consider relaxing a constraint to get at least two offers.');
   if(cc&&b>.8*cc.left&&b<=cc.left)add('envelope-high','suggestion','This request consumes most of the envelope',`${Math.round(b/cc.left*100)} % of what is left on ${g('cost_centre')}.`,'Check with the cost centre owner that no other purchase is planned this period.');
-  if(cat==='IT hardware'&&q>=10&&!/dock|bag|mouse|accessor|keyboard/i.test(S.tx))add('accessories','suggestion','Accessories not mentioned',`${q} laptops, but no docking stations, bags or peripherals.`,'Add them to this request now, or confirm they are already available.');
+  if(cat==='IT hardware'&&q>=10&&!/dock|bag|mouse|accessor|keyboard/i.test(S.tx+' '+(g('requirements')||'')))add('accessories','suggestion','Accessories not mentioned',`${q} laptops, but no docking stations, bags or peripherals.`,'Add them to this request now, or confirm they are already available.');
   const fr=sl.ok.find(o=>o.s.frame);
   if(fr&&!g('supplier'))add('framework','suggestion','A framework contract can be used',`${fr.s.n} has an active framework contract for this category and passes all filters.`,`Name ${fr.s.n} as preferred supplier to skip a full tender.`);
   if(sl.mand===false&&sl.certs.length&&sl.ok.some(o=>o.why.includes('preferred certification missing')))add('cert-soft','suggestion','Some shortlisted suppliers lack the preferred certification','They stay in the list because certifications are preferred, not mandatory.','Switch to mandatory if the certification is a real requirement.');
@@ -374,7 +450,7 @@ function fieldHTML(f,x,st,errs){
   const msgs=[...x.notes,...(errs||[])].map(n=>`<div class="msg ${n.c}">${esc(n.m)}</div>`).join('');
   const val=(x.value!==null&&x.value!=='')?`<label class="chk"><input type="checkbox" data-v="${f.k}" ${x.validated?'checked':''}> Confirm</label>`:'';
   const cls=st==='err'?'err':(st==='todo'||(st==='missing'&&f.req))?'todo':(st==='ok'||st==='auto')?'ok':'';
-  return `<div class="f ${cls}"><div class="fh"><strong>${esc(f.l)}</strong>${f.req?'<span class="tag">mandatory</span>':''}<span class="tag ${f.pol==='exact'?'ex':''}">${POL[f.pol]}</span><span class="small">${lab}</span>${conf}</div>
+  return `<div class="f ${cls}"><div class="fh"><strong>${esc(f.l)}</strong>${f.req?'<span class="tag">mandatory</span>':''}<span class="tag ${f.pol==='exact'?'ex':''}">${POL[f.pol]}</span>${x.inh?`<span class="tag" style="border-color:var(--sug);color:var(--sug)">inherited · ${esc(x.inh)}</span>`:''}${x.delta!==undefined?'<span class="tag">changed</span>':''}<span class="small">${lab}</span>${conf}</div>
    <div class="fi">${inp}${val}</div>${x.source?`<button class="src" data-s="${f.k}">Source: "${esc(x.source)}"</button>`:''}${msgs}</div>`;
 }
 function render(){
@@ -395,7 +471,18 @@ function render(){
    ${grp('Inferred automatically',B,'High confidence: a glance is enough.')}
    ${grp('Validated',C)}
    ${D.length?`<details class="grp"><summary>Optional (${D.length})</summary>${D.map(i=>fieldHTML(i.f,i.x,i.st,i.e)).join('')}</details>`:''}`;
-  renderTx();renderSup();renderAgent();renderSubmit(items);save();
+  renderTx();renderSup();renderAgent();renderRef();renderSubmit(items);save();
+}
+function renderRef(){
+  const r=S.ref,box=$('refbox');
+  if(!r){box.innerHTML='';return}
+  const pr=HISTORY.find(h=>h.id===r.id);
+  const alts=(r.cands||[]).filter(c=>c.id!==r.id).slice(0,3);
+  const inh=F.filter(f=>S.fields[f.k]?.inh).length,chg=F.filter(f=>S.fields[f.k]?.delta!==undefined).length;
+  const why=(r.cands||[]).find(c=>c.id===r.id)?.why||['chosen by you'];
+  box.innerHTML=`<div class="ref"><h3>Same-As pre-fill</h3>${pr?`<p><strong>${esc(pr.id)} · ${esc(pr.title)}</strong><br><span class="small">${esc(pr.requester)} · ${esc(monYr(pr.date))} · ${Math.round(r.score*100)} % match (${esc(why.join(', '))})</span></p>
+    <p class="small">${inh} field(s) inherited · ${chg} changed by your dictation · dates and urgency are never copied.</p>`:'<p class="small">You said "same as", but no past request matches. Pick one below.</p>'}
+    <div class="row">${alts.map(c=>{const h=HISTORY.find(x=>x.id===c.id);return `<button class="btn sm" data-ref="${esc(c.id)}">Use ${esc(c.id)} · ${esc(h.title)} (${Math.round(c.score*100)} %)</button>`}).join('')}${pr?'<button class="btn sm" data-ref="">No reference</button>':''}</div></div>`;
 }
 function renderTx(){
   const t=S.tx,tv=$('tview');if(!t||!Object.keys(S.fields).length){tv.textContent='';return}
@@ -452,14 +539,20 @@ async function analyse(){
   let raw=null,eng='local rules';
   try{raw=await llmExtract(t);if(raw)eng='Claude'}catch(e){raw=null}
   if(!raw)raw=localExtract(t);
-  S.fields=guard(raw,t);
-  const n=F.filter(f=>S.fields[f.k].value!==null).length;
-  $('engine').textContent=`Extraction: ${eng}. ${n} of ${F.length} fields detected.`;
+  S.base=guard(raw,t);S.fields=S.base;S.ref=null;
+  const n=F.filter(f=>S.base[f.k].value!==null).length;
+  $('engine').textContent=`Extraction: ${eng}. ${n} of ${F.length} fields detected in the dictation.`;
   log(`Extraction (${eng}): ${n} fields proposed.`);
+  const ref=findReference(t);
+  if(ref){S.ref=ref;if(ref.id)useRef(ref.id,ref.score,'auto');else log('"Same as" detected, but no past request matches.')}
   $('go').disabled=false;render();
 }
 $('go').onclick=analyse;
 $('ex').onclick=()=>{$('tx').value=EXAMPLE};
+$('ex2').onclick=()=>{$('tx').value=EXAMPLE2};
+$('ex3').onclick=()=>{$('tx').value=EXAMPLE3};
+$('refbox').addEventListener('click',e=>{const b=e.target.closest('[data-ref]');if(!b)return;const id=b.dataset.ref||null,c=S.ref?.cands?.find(x=>x.id===id);useRef(id,id?(c?.score??1):0,c?'switch':'manual');render()});
+$('refpick').addEventListener('change',e=>{const id=e.target.value;if(!id)return;S.tx=S.tx||$('tx').value.trim();useRef(id,1,'manual');e.target.value='';render()});
 document.querySelector('header').addEventListener('click',e=>{
   const b=e.target.closest('button');if(!b)return;
   if(b.dataset.mode){S.mode=b.dataset.mode;if(S.mode==='explore'&&S.dial==='quiet')S.dial='proactive';log(`Mode: ${S.mode==='explore'?'Explore':'Commit'}.`)}

@@ -10,7 +10,7 @@ Speak-to-Structure turns a spoken (or free-text) description of a business need 
 
 The demo is a single HTML file with no dependencies: download [`demo/index.html`](demo/index.html) and open it in Chrome or Edge.
 
-1. Click **Load example** (or **🎙 Dictate**: voice uses your browser's built-in speech recognition).
+1. Pick an example (**New request**, **Same as…, but 40**, **Exactly the same as…**), type your own, or click **🎙 Dictate** (voice uses your browser's built-in speech recognition). You can also start from a past request in the picker.
 2. Click **Analyse**: fields are extracted, ranked for review and checked.
 3. Play with the controls in the header:
    - **Commit / Explore**: validate, or brainstorm with the agent first.
@@ -58,6 +58,7 @@ Speak-to-Structure flips this:
 | **Assist Dial** | *Quiet* / *Balanced* / *Proactive*: experts can calm the agent down; any alert can be snoozed with a reason. |
 | **Commit Mode / Explore Mode** | *Commit*: I know what I want, the agent checks. *Explore*: I am still thinking, the agent brainstorms and simulates with me. |
 | **Intent-to-Query** | The filled form becomes a filter or a query that triggers the next step. |
+| **Same-As Pre-fill** | "Same as the Lyon order, but 40 this time": the system resolves the reference (a past request, a colleague, a template) by similarity, inherits its fields and applies only what you change (**Clone-with-Delta**). Dates and situational fields are never inherited; values that depend on a changed field (a budget after a quantity change) are re-estimated by the agent, not copied. |
 | **Human Sign-Off** | Submit stays locked until every Exact field is explicitly confirmed. |
 | **Audit Trail by Design** | Transcript, AI proposal and every human correction are kept. |
 
@@ -115,6 +116,7 @@ The heart of the project is the **annotated schema**: each field declares its po
 
 - [x] Clickable prototype of the procurement case (`demo/`)
 - [x] English demo with the Coherence Agent (Commit / Explore modes, Assist Dial, alert dismissal)
+- [x] Same-As Pre-fill (reference resolution by similarity, Clone-with-Delta)
 - [ ] Annotated schema format (JSON Schema + policy annotations)
 - [ ] Backend: faster-whisper + Ollama, No-Invention Rule enforced server-side
 - [ ] `docker compose up` quick start
